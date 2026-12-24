@@ -1,7 +1,7 @@
 // usage: node bench.mjs sky.ts [width height] [low-power]: milliseconds a frame, at the size the app draws a full 2560 x 1440 window
 import { chromium } from 'playwright-core'
 import { compile } from './compile.mjs'
-const [file, w = 1621, h = 881, power = 'high-performance'] = process.argv.slice(2)
+const [file, w = 2560, h = 1392, power = 'high-performance'] = process.argv.slice(2)
 const br = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-frame-rate-limit', '--disable-gpu-vsync', ...(power === 'low-power' ? ['--force_low_power_gpu'] : ['--force_high_performance_gpu'])] })
 try {
   const pg = await br.newPage(); await pg.setContent('<body></body>'); await pg.addScriptTag({ path: new URL('./player.js', import.meta.url).pathname.slice(1) })

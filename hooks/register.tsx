@@ -4,7 +4,7 @@ import { makeColors } from './make-colors.js'
 import { STILL } from './still'
 
 // Shown once after an update, so it is clear which version is on screen.
-const VERSION = '1.0.1'
+const VERSION = '1.0.2'
 
 // Where the colors come from. The shape and the movement are the same in both.
 const COLORS = {

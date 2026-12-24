@@ -24,7 +24,7 @@ Type `/sky` and pick one:
 
 - **Colors drift every few minutes** (the default). Green, blue, violet, red and teal, three minutes each, melting into one another.
 - **Colors follow Claude.** See from across the room what your session is doing.
-- **Low power.** Less than half the work for the graphics card, and it runs on weak cards too. Good on battery.
+- **Low power.** About a third less work for the graphics card, and it runs on weak cards too. Good on battery.
 - **No aurora.** Keeps the dark theme with a plain night-blue background.
 
 ## When the colors follow Claude

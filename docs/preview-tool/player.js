@@ -1,8 +1,11 @@
 
-window.boot = async (prog, W, H, dpr, pref) => {
+// Sizes as the app has them: points are capped at the area of 1512 x 945, the picture at 3.2 million pixels.
+window.boot = async (prog, wide, high, density, pref) => {
+  const fit = Math.min(1, Math.sqrt(1512 * 945 / (wide * high))), W = wide * fit, H = high * fit
+  const dpr = Math.min(density / fit, 2, Math.sqrt(3.2e6 / (W * H)))
   const cv = document.createElement('canvas'); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); document.body.appendChild(cv)
   const gl = cv.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true, powerPreference: pref, alpha: false })
-  gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+  gl.getExtension('EXT_color_buffer_float'); const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2')
   const dbg = gl.getExtension('WEBGL_debug_renderer_info')
   const VS = '#version 300 es\nout vec2 pUv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);pUv=p;gl_Position=vec4(p*2.-1.,0,1);}'
   const UNI = 'uniform float uTime,uDt,uFrame,uTurn,uDpr;uniform bool uFresh;uniform vec2 uSize,uRes;uniform vec4 uComposer;uniform highp sampler2D T_scene;in vec2 pUv;out vec4 oC;\nvec4 fetchAt(highp sampler2D s,vec2 c){ivec2 z=textureSize(s,0);return texelFetch(s,clamp(ivec2(floor(c)),ivec2(0),z-1),0);}\n'
@@ -21,7 +24,7 @@ window.boot = async (prog, W, H, dpr, pref) => {
     const t0 = performance.now(); gl.linkProgram(pr); const linked = gl.getProgramParameter(pr, gl.LINK_STATUS); if (performance.now() - t0 > 400) console.log('compile ' + p.name + ' ' + Math.round(performance.now() - t0) + ' ms'); if (!linked) throw new Error(p.name + gl.getProgramInfoLog(pr))
     if (p.kind === 'buffer') {
       const [w, h] = evalSize(p.opts), fl = p.opts.float; const IF = fl === 32 ? gl.RGBA32F : fl === 16 ? gl.RGBA16F : gl.RGBA8
-      const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); const mip = p.opts.filter === 'mipmap'; gl.texStorage2D(gl.TEXTURE_2D, mip ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, IF, w, h); const lin = p.opts.filter === 'linear' || mip; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : lin ? gl.LINEAR : gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, lin ? gl.LINEAR : gl.NEAREST); const wr = p.opts.wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wr); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wr); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return { t, f } }
+      const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); const mip = p.opts.filter === 'mipmap'; gl.texStorage2D(gl.TEXTURE_2D, mip ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, IF, w, h); /* The app never blends 32-bit buffers, whatever their filter says. */ const lin = p.opts.float !== 32 && (p.opts.filter === 'linear' || mip); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : lin ? gl.LINEAR : gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, lin ? gl.LINEAR : gl.NEAREST); const wr = p.opts.wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wr); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wr); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return { t, f } }
       bufs[p.name] = { a: mk(), b: mk(), w, h, mip: p.opts.filter === 'mipmap' }
     }
     return { ...p, pr, loc: new Map() }

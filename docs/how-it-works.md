@@ -28,6 +28,15 @@ Blind test: Claude Opus, a new reviewer for each sheet of four real frames and f
 
 ## Size and cost
 
-The app draws a backdrop at no more than 1512 x 945 points' worth of pixels and stretches it over the window. A full 2560 x 1440 window is drawn at about 1621 x 881, worked out from where the stars land in a screenshot. So judge the sky at that size, enlarged to the window: small pictures of it look sharper than the window does. That is why folds, rays and patches are drawn 1.6 times smaller than life (`CLOSE`): at life size one fold fills the window and reads as a blur. `docs/preview-tool` draws at that size by default.
+Read from the app's own drawing code on 24 December 2026:
 
-At that size an integrated Radeon takes 2.7 ms a frame, low power 1.2, at 30 frames a second (`docs/preview-tool/bench.mjs`). By the app's own estimate low power also runs on weak graphics cards. Where no shader runs, a still picture of the same sky shows (`hooks/still.ts`, written by `shader/still.py`).
+- A shader sees a window of at most 1512 x 945 points, but its picture has up to 3.2 million pixels: 2426 x 1319 in a 2560 x 1392 window. The app lowers that when a frame costs more than about 14 ms on the graphics card, or comes late while it costs more than 8.4.
+- 32-bit buffers are never blended, whatever their filter says. Up to 1.0.1 two maps relied on it, and each of their steps cut a thin dark line through the curtains, evenly spaced. They are blended by hand now, and `shader/build.mjs` refuses a 32-bit buffer that asks for blending.
+
+`docs/preview-tool` follows both rules. One frame of it differs from the same frame of the app's own player by 0.7 of 255 on average, so what it shows is what the window shows.
+
+What kept the sky soft was its own maps, not the window: in a full window each point of light was stretched over 3 pixels and each column of the map over 13. Now it is 2 and 3 to 4. The map covers only the half turn the camera can see, its rays are read where an arc stands rather than row by row, and rays only add light, in uneven groups.
+
+The sky is the same in every window. Over seven sizes from 700 x 480 to 3440 x 1400, average brightness stays between 58 and 60 of 255.
+
+In a 2560 x 1392 window an integrated Radeon takes 8.4 ms a frame at 30 frames a second, low power 5.8. By the app's own estimate low power also runs on weak graphics cards. Where no shader runs, a still picture of the same sky shows (`hooks/still.ts`, written by `shader/still.py`).
