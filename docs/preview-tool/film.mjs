@@ -7,7 +7,7 @@ const job = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const br = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu', '--disable-frame-rate-limit', '--disable-gpu-vsync'] })
 try {
   const pg = await br.newPage(); pg.on('pageerror', e => console.log('PAGEERR', e.message)); pg.on('console', m => console.log(m.text())); await pg.setContent('<body></body>'); await pg.addScriptTag({ path: new URL('./player.js', import.meta.url).pathname.slice(1) })
-  await pg.evaluate(async ([p, w, h]) => { window.R = await window.boot(p, w, h, 1, 'high-performance') }, [compile(job.file), job.w ?? 1600, job.h ?? 1000])
+  await pg.evaluate(async ([p, w, h]) => { window.R = await window.boot(p, w, h, 1, 'high-performance') }, [compile(job.file), job.w ?? 1621, job.h ?? 881])
   const b = await pg.evaluate(async ([steps, cols, tw, th, crop]) => {
     const c = document.createElement('canvas'); c.width = cols * tw; c.height = Math.ceil(steps.filter(s => !s.skip).length / cols) * th; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'
     let i = -1

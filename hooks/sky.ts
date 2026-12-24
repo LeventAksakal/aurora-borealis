@@ -20,12 +20,12 @@ const v = values({
 // How each thing the session does looks: power, speed, mood, breathing. Mood is
 // -1 cold teal, 0 emerald, 1 violet. Chosen by eye against the reference photos.
 const ACTS = table([
-  [0.3, 0.8, 0, 0], // idle
-  [0.35, 0.75, 0, 1], // waiting on the person
-  [0.45, 0.95, 0.4, 0], // asking the model
-  [0.6, 1.1, 1, 0], // thinking
+  [0.65, 0.8, 0, 0], // idle
+  [0.65, 0.75, 0, 1], // waiting on the person
+  [0.7, 0.95, 0.4, 0], // asking the model
+  [0.75, 1.1, 1, 0], // thinking
   [1, 1.5, 0, 0], // writing
-  [0.75, 1.3, -1, 0], // running a tool
+  [0.85, 1.3, -1, 0], // running a tool
 ])
 
 // A color of the cycle as mood, red and gold: emerald, teal, violet, rose, crimson, gold.
@@ -111,7 +111,7 @@ const clock: Buffer = buffer({ size: [5, 1], float: 32, filter: 'nearest' }, p =
     // The camera meters the scene: a storm is exposed for, as a photographer would.
     // On the first frame it has nothing to read yet and takes a usual sky.
     const scene = alive ? dot(glow.sample(vec2(0.5, 0.5), 9).rgb, vec3(0.3, 0.45, 0.25)) : 0.06
-    const want = p.cell.x < 2.5 ? vec4(v.storm, plan.x, mix(plan.z, tone.x, own), plan.w) : vec4(v.agents, (0.35 + 0.12 * plan.x) * (1 - 0.45 * v.storm) / (0.62 + 6 * scene), plan.y, mix(v.storm, tone.y, own))
+    const want = p.cell.x < 2.5 ? vec4(v.storm, plan.x, mix(plan.z, tone.x, own), plan.w) : vec4(v.agents, (0.35 + 0.12 * plan.x) * (1 - 0.3 * v.storm) / (0.62 + 6 * scene), plan.y, mix(v.storm, tone.y, own))
     const lag = p.cell.x < 2.5 ? vec4(4, 1.2, ease(2.2), 1.5) : vec4(3, 1.5, 1.5, ease(3))
     return alive ? vec4(mix(want, clock.at(p.cell), exp(-dt / lag))) : want
   }
@@ -135,8 +135,12 @@ const toMap = (km: vec2): vec2 => vec2((km - LOW) / BOX)
 // One arc's share of four values.
 const lane = (four: vec4, k: number): number => (k < 0.5 ? four.x : k < 1.5 ? four.y : k < 2.5 ? four.z : four.w)
 
+// How much smaller than life the folds, rays and patches are, while the arcs keep their places and heights.
+// At life size one fold fills the window and reads as a blur; chosen by eye at the size the window shows.
+const CLOSE = 1.6
+
 // Resting line of each arc, km north. More arcs, and nearer, as the storm grows.
-const arcHome = (k: number, storm: number): number => mix(58, 40, storm) + (k < 0.5 ? 0 : k < 1.5 ? 52 : k < 2.5 ? -70 : 165)
+const arcHome = (k: number, storm: number): number => (mix(58, 40, storm) + (k < 0.5 ? 0 : k < 1.5 ? 52 : k < 2.5 ? -70 : 165)) * CLOSE
 const arcLit = (k: number, storm: number, agents: number): number => {
   const n = storm * 2.2 + agents
   return k < 0.5 ? 1 : k < 1.5 ? 0.55 + 0.3 * clamp(n, 0, 1) : k < 2.5 ? 0.85 * smoothstep(0.7, 2, n) : 0.12 + 0.6 * smoothstep(1.2, 3.5, n)
@@ -276,32 +280,32 @@ const heading = (): number => TURN * sin(time * 0.0042 + v.seed * 2.4)
 // figure is a camera's shutter. This is most of what makes the movement smooth.
 const AFTERGLOW = vec4(0.7, 0.3, 0.2, 0.2)
 
-// Contrast of the narrow rays, 1 = full. Any stronger, they read as comb-like gaps; the wide beams do not depend on it.
-const THREADS = 0.5
+// Contrast of the narrow rays, 1 = full.
+const THREADS = 1
 
-const sheets: Buffer = buffer({ size: [768, 416], float: 16, filter: 'linear', wrap: 'repeat' }, p => {
+const sheets: Buffer = buffer({ size: [1152, 416], float: 16, filter: 'linear', wrap: 'repeat' }, p => {
   const c = clock.at(vec2(0, 0))
   const hit = clock.at(vec2(1, 0))
   const w = clock.at(vec2(2, 0))
   const extra = clock.at(vec2(3, 0)).x
   const phi = (p.uv.x - 0.5) * AROUND + heading()
   const s = exp(S0 + p.uv.y * SPAN)
-  const km = vec2(vec2(sin(phi), cos(phi)) * s)
+  const km = vec2(vec2(sin(phi), cos(phi)) * s * CLOSE)
   const at = toMap(km)
   // Far folds are seen end on, where a row of them is a comb: they are eased there.
   const ease = mix(1, 0.3, smoothstep(80, 340, s))
   const m = vec2(km + pushAt(at) * ease + breeze.sample(at).xy * vec2(1, ease))
-  const cell = s * STEP // km a texel covers
+  const cell = s * STEP * CLOSE // km a texel covers
   // What a texel covers of the arc's length and width. Both grow where a curl has
   // wound the plasma tight, and the detail there widens instead of flickering.
   // Length counts along the arc as it runs in the picture: counted straight up and across the map, every arc
   // seen at a slant looked packed, lost its patches and got one even edge.
-  const slant = length(vec2(dx(m.y) * 768 / AROUND, dy(m.y) * 2 / STEP))
-  const pack = abs(dx(m.x) * dy(m.y) - dy(m.x) * dx(m.y)) * 768 / AROUND * 2 / STEP / max(slant, 0.001) / s
-  const blur = pack * s * AROUND / 768
+  const slant = length(vec2(dx(m.y) * 1152 / AROUND, dy(m.y) * 2 / STEP))
+  const pack = abs(dx(m.x) * dy(m.y) - dy(m.x) * dx(m.y)) * 1152 / AROUND * 2 / STEP / max(slant, 0.001) / s
+  const blur = pack * s * AROUND / 1152
   // Where a fold pulls the plasma apart, a sheet of electrons does not get wider: it gets fainter, or a fold
   // overhead fills with one flat white patch.
-  const spread = length(vec2(dx(m.y) * 768 / AROUND, dy(m.y) / STEP)) / s
+  const spread = length(vec2(dx(m.y) * 1152 / AROUND, dy(m.y) / STEP)) / s / CLOSE
   const thinned = min(1, 0.1 + 1.1 * spread * spread)
   const shear = dx(m.y) * dx(m.y) + dy(m.y) * dy(m.y)
   let green = 0
@@ -314,10 +318,13 @@ const sheets: Buffer = buffer({ size: [768, 416], float: 16, filter: 'linear', w
   // Where shear packs folds and rays together they even out: packed, they read as a comb.
   // The narrower the pattern, the sooner; its wide patches last, or a fold cuts a hard gap.
   // The 1.2 was chosen by eye, tried once: an arc square across the picture then keeps all its patches.
-  const packed = 1.2 * pack
+  const packed = 1.2 * pack / CLOSE
   const loose = smoothstep(2.6, 1.2, packed)
   const gate = vec4(mix(vec4(0.5), noise(vec2(m.x / 175 - 3.1 * sin(c.y * 0.009817477), 13 + c.x * 0.025)), smoothstep(8, 3, packed)))
   const fine = smoothstep(1.5, 0.4, blur) * loose * THREADS
+  // Rays a few hundred metres to a kilometre wide: at the size the window shows them, these are what looks sharp.
+  const hair = noise(vec2(m.x / 0.9 + 1.7 * sin(m.x / 2.1) + 2.2 * n3.x + c.y * 0.05, 131 + c.y * 0.16))
+  const hairy = smoothstep(0.9, 0.3, blur) * loose
   const coarse = smoothstep(5, 1.5, blur) * loose * 0.5
   // A tool call sends a bright front down the arcs.
   const front = (m.x * (1 - 2 * mod(v.seed, 2)) + 700 - hit.y * 420) / 90
@@ -334,9 +341,9 @@ const sheets: Buffer = buffer({ size: [768, 416], float: 16, filter: 'linear', w
     // Harder electrons dig deeper, so the lower edge is ragged.
     const dig = s * ((n1.w - 0.5) * 0.09 + (n2.z - 0.5) * 0.008 * coarse)
     const y = m.y - arcHome(k, w.x) - lane(wander, k) - dig - (n2.x - 0.5) * 7 * n1.z * n1.z * loose
-    const thin = 1.5 + 1.1 * w.x
-    const plump = mix(0.8, 2.2, n1.y * n1.y)
-    const wide = sqrt(thin * thin * plump * plump + 0.75 * cell * cell + 0.75 * shear)
+    const thin = 0.9 + 0.7 * w.x
+    const plump = mix(0.7, 2.4, n1.y * n1.y)
+    const wide = sqrt(thin * thin * plump * plump + 0.75 * cell * cell + 0.35 * shear)
     // An arc fades in whole. A faint one shows only its brightest patches, which hang cut off in the dark.
     const sharp = smoothstep(0.1, 0.5, arcLit(k, w.x, extra))
     // The far side of a sheet is its foot in the picture and ends crisply; the near side trails off.
@@ -355,8 +362,8 @@ const sheets: Buffer = buffer({ size: [768, 416], float: 16, filter: 'linear', w
     const haze = exp(-(back > 0 ? y * y / 60 : abs(y) / 42))
     const swell = smoothstep(0.28, 0.72, n1.x) * smoothstep(0.22 - 0.15 * w.x, 0.74, lane(gate, k))
     // Quiet arcs are smooth; busy ones break into rays, in patches.
-    const rayed = (0.45 + 0.55 * w.y) * mix(0.45, 1, smoothstep(0.3, 0.7, n1.z))
-    const thread = mix(0.5, n2.y, coarse * rayed) * mix(1, 0.35 + 1.3 * n3.z, fine * rayed)
+    const rayed = (0.7 + 0.3 * w.y) * mix(0.55, 1, smoothstep(0.3, 0.7, n1.z))
+    const thread = mix(0.5, n2.y, coarse * rayed) * mix(1, 0.35 + 1.3 * n3.z, fine * rayed) * mix(1, 0.3 + 1.4 * hair.x, hairy * rayed)
     const ray = thinned * arcLit(k, w.x, extra) * (0.3 + 0.85 * swell * sqrt(swell)) * (0.4 + 0.6 * w.y + 1.3 * wave)
     // The share of nitrogen light changes on its own, so equal brightness comes in deep and in pale green.
     // Mostly along the arc: across it, a pale body gets a green rim.
@@ -364,12 +371,14 @@ const sheets: Buffer = buffer({ size: [768, 416], float: 16, filter: 'linear', w
     // Hard electrons light nitrogen low down, where the air also puts out the green: a little turns the
     // bright foot white, a lot makes a patch of magenta hem.
     const hard = smoothstep(0.45, 0.72, n1.z * 0.85 + v3.w * 0.15) * smoothstep(0.1, 0.7, swell) * smoothstep(0.3, 0.6, lane(gate, k))
-    green += ray * (sharp * core * blot * (0.25 + 1.8 * thread) * (1 - 0.2 * hard) + sharp * haze * 0.08 * (0.1 + 2.6 * veil * veil))
-    violet += sharp * ray * pale * (core * (thread * 0.9 + 0.5) * smoothstep(0.1, 0.8, n1.y) + haze * 0.05)
+    green += ray * (sharp * core * blot * (0.1 + 2.1 * thread) * (1 - 0.2 * hard) + sharp * haze * 0.08 * (0.1 + 2.6 * veil * veil))
+    violet += sharp * ray * pale * (core * (thread * 1.6 + 0.15) * smoothstep(0.1, 0.8, n1.y) + haze * 0.05)
     pink += ray * near * sqrt(near) * thin / wide * blot * sharp * (0.18 * pale + 2.3 * hard * (0.8 + 0.4 * n2.y))
   }
+  // The red glow is carried on the plasma's map: let it go before that map ends, or its edge shows as a straight line.
+  const inMap = smoothstep(1, 0.84, at.y) * smoothstep(0, 0.1, at.y) * smoothstep(0, 0.1, at.x) * smoothstep(1, 0.9, at.x)
   // Dark at the last row, which the sums below read past.
-  const now = vec4(vec4(green, plume.sample(at).w, violet, pink) * smoothstep(1, 0.96, p.uv.y))
+  const now = vec4(vec4(green, plume.sample(at).w * inMap, violet, pink) * smoothstep(1, 0.96, p.uv.y))
   return vec4(mix(now, sheets.at(p.cell), c.w > 1.5 ? vec4(exp(-min(dt, 0.1) / AFTERGLOW)) : vec4(0)))
 })
 
@@ -393,10 +402,10 @@ const WEIGHT = table([
 // along it takes out the comb and leaves the arcs' lower edges crisp. Where the camera looks
 // along the arcs, their far ends run up these columns too, and a wide blur would melt them.
 // So it is narrow there and wide where the arcs pass side on. Both widths, in turns of
-// the map, were chosen by eye: at 0.001 everywhere, side-on arcs showed a comb of pink teeth.
-const SOFT = vec2(0.003, 0.0019)
+// the map, were chosen by eye at the size the window shows: at 0.003 no ray was left there.
+const SOFT = vec2(0.0008, 0.0006)
 const CRISP = 0.5 // the green light's share of it: its rays may be finer, only pink ones read as a comb
-const soft: Buffer = buffer({ size: [448, 416], float: 16, filter: 'linear', wrap: 'repeat' }, p => {
+const soft: Buffer = buffer({ size: [704, 416], float: 16, filter: 'linear', wrap: 'repeat' }, p => {
   const along = abs(sin((p.uv.x - 0.5) * AROUND + heading()))
   const wide = mix(SOFT.x, SOFT.y, smoothstep(0.8, 0.985, along))
   let sum = vec4(0)
@@ -412,7 +421,7 @@ const soft: Buffer = buffer({ size: [448, 416], float: 16, filter: 'linear', wra
   return vec4(sum / all)
 })
 
-const curtain: Buffer = buffer({ size: [448, 416], float: 16, filter: 'linear', wrap: 'repeat', repeat: 5 }, p => {
+const curtain: Buffer = buffer({ size: [704, 416], float: 16, filter: 'linear', wrap: 'repeat', repeat: 5 }, p => {
   const hop = hopOf(turn)
   const w1 = WEIGHT.at(turn)
   const w2 = vec4(w1 * w1)
@@ -547,7 +556,7 @@ const meteor = (pt: vec2): vec3 => {
 
 // The aurora has no edge finer than this, so it is worked out at part of the size.
 const airOf = (expose: number): vec3 => vec3(glow.sample(vec2(0.5, 0.5), 7).rgb * expose * 0.55 + vec3(0.004, 0.006, 0.011))
-const beam: Buffer = buffer({ scale: 0.3, float: 16, filter: 'linear' }, p => {
+const beam: Buffer = buffer({ scale: 0.5, float: 16, filter: 'linear' }, p => {
   return vec4(light(aim(p.uv)), 0)
 })
 
@@ -570,15 +579,21 @@ const view = picture(p => {
   // Corners a little darker, as a lens leaves them.
   const edge = vec2(p.uv - 0.5)
   lit = vec3(lit * (1 - 0.55 * dot(edge, edge)))
+  // The meter reads the whole sky, so one bright fold in a dark one would burn out to white: past 0.35 light
+  // is held back as a whole, which keeps its color. Never above 0.35 + 1 / 5.
+  const bright = dot(lit, vec3(0.3, 0.5, 0.2))
+  const hot = smoothstep(0.6, 1.8, bright)
+  const over = max(bright - 0.35, 0)
+  lit = vec3(lit * (min(bright, 0.35) + over / (1 + 5 * over)) * (1 - 0.4 * hot) / max(bright, 0.001))
   // Film: colors bleed a little as they get bright, so cores go pale, then
   // the ACES curve (Narkowicz 2015) gives the deep shadows of a night photo.
-  const x = vec3(mix(lit, vec3(dot(lit, vec3(0.3, 0.5, 0.2)) * vec3(1.02, 1.06, 0.88)), mix(0.05 + 0.48 * smoothstep(0.1, 0.45, dot(lit, vec3(0.3, 0.5, 0.2))), 0.08, smoothstep(0.3, 0.8, clock.at(vec2(2, 0)).x))))
+  const x = vec3(mix(lit, vec3(dot(lit, vec3(0.3, 0.5, 0.2)) * vec3(1.02, 1.06, 0.88)), mix(0.05 + 0.48 * smoothstep(0.1, 0.45, dot(lit, vec3(0.3, 0.5, 0.2))) * (1 - 0.75 * hot), 0.08, smoothstep(0.3, 0.8, clock.at(vec2(2, 0)).x))))
   const film = vec3(clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0, 1))
   // Words sit on this: hold the brightest light down and keep its color. The
   // share of the window that keeps text above 4.5:1 is in docs/how-it-works.md.
   const luma = dot(film, vec3(0.2126, 0.7152, 0.0722))
   // A plain cut at zero left a line round every deep green patch, where red and blue run out: this bends instead.
-  const deeper = vec3(luma + (film - luma) * 1.25)
+  const deeper = vec3(luma + (film - luma) * 1.4)
   const rich = vec3((deeper + sqrt(deeper * deeper + 0.008 * luma * luma)) * 0.5 / (1 + 0.65 * luma))
   const out = vec3(pow(rich, 1 / 2.2))
   const start = DARK

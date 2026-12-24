@@ -1,7 +1,7 @@
 {
   "name": "aurora-borealis",
   "displayName": "Aurora Borealis",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A living aurora behind your conversations. Its colors drift every few minutes, or follow what Claude is doing.",
   "author": {
     "name": "Levent Aksakal",

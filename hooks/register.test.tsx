@@ -5,7 +5,7 @@ const BACKDROP = {
   plugin: 'aurora-borealis',
   component: 'Backdrop',
   surface: 'desktop',
-  props: { plugin: 'aurora-borealis', scene: 'aurora-borealis-1-0-0', glass: false },
+  props: { plugin: 'aurora-borealis', scene: 'aurora-borealis-1-0-1', glass: false },
 } as const
 
 const spinner = (mode: 'requesting' | 'thinking' | 'responding' | 'tool-use') =>
@@ -16,7 +16,7 @@ test('the sky follows the context window, the turn and the subagents', async ($,
   const breakdown = { autoCompactThreshold: 400_000 } as SessionContextBreakdown
   const context = { window: 1_000_000, tokens: 160_000, percent: 16, breakdown }
   on('session.usage', () => ({ value: { startedAt: 0, context, rateLimits: [] } }))
-  const store = new Map<string, unknown>([['version', '1.0.0'], ['colors', 'follow']])
+  const store = new Map<string, unknown>([['version', '1.0.1'], ['colors', 'follow']])
   mock.clock(on)
   on('store.get', (_, e) => ({ value: store.get(e.key) }))
   on('store.set', (_, e) => ({ value: void store.set(e.key, e.value) }))

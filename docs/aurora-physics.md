@@ -16,6 +16,7 @@ From memory and not checked against a source: the US Standard Atmosphere 1976 de
 
 - **Violet** falls off more slowly (0.4 against 0.15 in ln height). Tall violet tops are nitrogen lit by the sun above the Earth's shadow, which `physics/` does not model.
 - **Colors** are the look of the emissions in photographs, not their exact spectral color, which no screen can show.
+- **Size.** Folds, rays and patches are 1.6 times smaller than life (`CLOSE` in `shader/sky.ts`), so the speeds below, worked out before that, are 1.6 times lower now.
 - **Speed.** See below, and `how-it-works.md` for real footage.
 
 ## Speed against real auroras

@@ -5,8 +5,8 @@ const at = p => new URL(p, import.meta.url)
 // Basis of the camera and the sizes: docs/how-it-works.md, "The camera" and "Why these choices".
 const camera = { LENS: 0.86, PITCH: 1, TURN: 1.25 }
 const files = {
-  sky: { FINE: 0.3, SHEET: 768, SWEEP: 448, RUNS: 10 },
-  'sky-low': { FINE: 0.15, SHEET: 288, SWEEP: 192, RUNS: 3 },
+  sky: { FINE: 0.5, SHEET: 1152, SWEEP: 704, RUNS: 10 },
+  'sky-low': { FINE: 0.15, SHEET: 272, SWEEP: 192, RUNS: 3 },
 }
 const source = readFileSync(at('./sky.ts'), 'utf8')
 for (const [name, sizes] of Object.entries(files)) {

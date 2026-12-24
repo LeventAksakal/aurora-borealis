@@ -17,7 +17,7 @@ The shader was measured against frames of real footage until the figures met (`d
 - **No comb.** The smallest folds grow fastest and roll an arc into a row of even curls, which from below is a comb. The flow is read over 30 km, so they never form.
 - **No direction lasts.** The arcs swing from one diagonal to the other in 25 minutes.
 
-Blind test: Claude Opus, a new reviewer for each sheet of four real frames and four renders, not told how many were real, on skies never tuned on. In this version 4 of 12 renders were taken for real, and realism was scored 6.2 of 10 against 6.8 for the real frames. The version before it got 13 of 20 over five sheets, so it may have been the more convincing one; this version was kept because it removes a hard outline seen in the app. A reviewer tends to call all four renders of a sheet the same way, so this few sheets cannot settle it. The limits: small green stills, one film, a model and not people.
+Blind test: Claude Opus, a new reviewer for each sheet of four real frames and four renders, not told how many were real, on skies never tuned on. In version 1.0.0, before its rays were made finer, 4 of 12 renders were taken for real, and realism was scored 6.2 of 10 against 6.8 for the real frames. The version before it got 13 of 20 over five sheets, so it may have been the more convincing one; this version was kept because it removes a hard outline seen in the app. A reviewer tends to call all four renders of a sheet the same way, so this few sheets cannot settle it. The limits: small green stills, one film, a model and not people.
 
 ## Color and movement
 
@@ -26,6 +26,8 @@ Blind test: Claude Opus, a new reviewer for each sheet of four real frames and f
 - **Drifting.** Each color lasts 180 seconds and is two thirds of the way to the next after 45. The order (green, blue, violet, red, teal) was chosen so that every color in between is one a real aurora has. All sessions read the same clock, so they show the same color.
 - **Following Claude.** The colors change within seconds. Gold is kept for the one state that asks something of you.
 
-## Cost
+## Size and cost
 
-2560 x 1440 on an integrated Radeon: 2.8 ms a frame, low power 2.1, at 30 frames a second. By the app's own estimate low power also runs on weak graphics cards. Where no shader runs, a still picture of the same sky shows (`hooks/still.ts`, written by `shader/still.py`).
+The app draws a backdrop at no more than 1512 x 945 points' worth of pixels and stretches it over the window. A full 2560 x 1440 window is drawn at about 1621 x 881, worked out from where the stars land in a screenshot. So judge the sky at that size, enlarged to the window: small pictures of it look sharper than the window does. That is why folds, rays and patches are drawn 1.6 times smaller than life (`CLOSE`): at life size one fold fills the window and reads as a blur. `docs/preview-tool` draws at that size by default.
+
+At that size an integrated Radeon takes 2.7 ms a frame, low power 1.2, at 30 frames a second (`docs/preview-tool/bench.mjs`). By the app's own estimate low power also runs on weak graphics cards. Where no shader runs, a still picture of the same sky shows (`hooks/still.ts`, written by `shader/still.py`).
