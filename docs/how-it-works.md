@@ -5,7 +5,7 @@
 1. **Plasma** (`stream`, `plume`). A 320 x 160 map of the plasma 110 km up, 1440 x 720 km. The arcs carry charge, the charge makes an electric potential, and the plasma drifts at right angles to it. That is what folds a real aurora into curls and forks.
 2. **Electron sheets** (`sheets`). Where electrons rain down, on a map of bearing against the logarithm of distance. Four arcs, each with rays, patches and a crisp lower edge. Four channels: green oxygen, red oxygen, violet and pink nitrogen.
 3. **Height without ray marching** (`curtain`). Seen along the Earth's magnetic field, every line of sight is a straight line out from under the camera, so on this map the sum through the air is a sum down one column. Emission that rises and falls exponentially with the logarithm of height is then summed in 5 passes of 8 reads, where marching needs hundreds of reads for each pixel. The heights come from `docs/physics`.
-4. **Camera** (`light`, `view`). A 14 mm lens tilted 57 degrees up. The four emissions are colored, metered as a camera meters, and put through a film curve over a star field.
+4. **Camera** (`light`, `view`). A 14 mm lens tilted 57 degrees up. The four emissions are colored, metered as a camera meters, and put through a film curve (`film`) over a star field. A slow, wide swell bends the picture first (`sway`), as curtains sway.
 
 ## What makes it look real
 
@@ -14,7 +14,8 @@ The shader was measured against frames of real footage until the figures met (`d
 - **Color does not follow brightness.** Nitrogen varies apart from the green, so equal brightness comes in deep green and in grey-green.
 - **Magenta comes in patches.** Only the hardest electrons reach that low. An even hem looks like a drawn outline.
 - **A band is crisp below and fades above.**
-- **No comb.** The smallest folds grow fastest and roll an arc into a row of even curls, which from below is a comb. The flow is read over 30 km, so they never form.
+- **No comb.** The smallest folds grow fastest and roll an arc into a row of even curls, which from below is a comb. The flow is read over 30 km, so they never form. Rays of one width side by side are a comb too: wide patches push them about, so their widths and spacing are uneven.
+- **No ruled lines.** A ray follows the magnetic field, so it is a straight line, and in 1.0.2 thin bright ones ran across half the window like spokes. Now fine detail is a soft, low-contrast silk, the tall lights carry less of it than the low ones, everything bends with the swell, and the folds are smaller, so they are what one sees. `docs/preview-tool/lines.py` counts lines of 140 pixels and more: about 50 a picture in 1.0.2, 3 now.
 - **No direction lasts.** The arcs swing from one diagonal to the other in 25 minutes.
 
 Blind test: Claude Opus, a new reviewer for each sheet of four real frames and four renders, not told how many were real, on skies never tuned on. In version 1.0.0, before its rays were made finer, 4 of 12 renders were taken for real, and realism was scored 6.2 of 10 against 6.8 for the real frames. The version before it got 13 of 20 over five sheets, so it may have been the more convincing one; this version was kept because it removes a hard outline seen in the app. A reviewer tends to call all four renders of a sheet the same way, so this few sheets cannot settle it. The limits: small green stills, one film, a model and not people.
@@ -35,8 +36,6 @@ Read from the app's own drawing code on 24 December 2026:
 
 `docs/preview-tool` follows both rules. One frame of it differs from the same frame of the app's own player by 0.7 of 255 on average, so what it shows is what the window shows.
 
-What kept the sky soft was its own maps, not the window: in a full window each point of light was stretched over 3 pixels and each column of the map over 13. Now it is 2 and 3 to 4. The map covers only the half turn the camera can see, its rays are read where an arc stands rather than row by row, and rays only add light, in uneven groups.
+The sky is the same in every window. Over six sizes from 700 x 480 to 3440 x 1400, average brightness is 50 to 53 of 255, and 60 in a tall window, which has more aurora in it.
 
-The sky is the same in every window. Over seven sizes from 700 x 480 to 3440 x 1400, average brightness stays between 58 and 60 of 255.
-
-In a 2560 x 1392 window an integrated Radeon takes 8.4 ms a frame at 30 frames a second, low power 5.8. By the app's own estimate low power also runs on weak graphics cards. Where no shader runs, a still picture of the same sky shows (`hooks/still.ts`, written by `shader/still.py`).
+What it costs, drawn flat out in a 2560 x 1392 window on an integrated Radeon: 3.0 ms a frame, against 4.7 in 1.0.2 and 4.3 in 1.0.1. Low power takes 1.1. The saving comes from skipping the dark half of the map and the arcs that are not lit, from a film curve worked out at the size of the light instead of every pixel, and from a smaller map. At the 30 frames a second the app draws, the card slows its clock and the app's own meter reads 5.3 to 6.0 ms. By the app's own estimate low power also runs on weak graphics cards. Where no shader runs, a still picture of the same sky shows (`hooks/still.ts`, written by `shader/still.py`).
