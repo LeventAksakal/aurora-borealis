@@ -1,0 +1,5 @@
+[package]
+name = "aurora-physics"
+version = "0.1.0"
+edition = "2021"
+description = "Derives the emission-height constants the shader uses"

@@ -1,0 +1,6 @@
+{
+  "name": "shader-preview",
+  "private": true,
+  "type": "module",
+  "dependencies": { "playwright-core": "1", "typescript": "5.9" }
+}

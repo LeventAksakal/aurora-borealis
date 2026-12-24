@@ -1,0 +1,20 @@
+{
+  "name": "aurora-borealis",
+  "displayName": "Aurora Borealis",
+  "version": "1.0.0",
+  "description": "A living aurora behind your conversations. Its colors drift every few minutes, or follow what Claude is doing.",
+  "author": {
+    "name": "Levent Aksakal",
+    "url": "https://github.com/LeventAksakal"
+  },
+  "homepage": "https://github.com/LeventAksakal/aurora-borealis",
+  "repository": "https://github.com/LeventAksakal/aurora-borealis",
+  "license": "MIT",
+  "keywords": [
+    "theme",
+    "aurora",
+    "backdrop",
+    "dark",
+    "ambient"
+  ]
+}

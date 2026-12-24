@@ -1,0 +1,62 @@
+# Aurora Borealis
+
+A living aurora behind your conversations in the Claude Code desktop app. The curtains fold and drift the way real ones do, no two sessions get the same sky, and the text stays easy to read.
+
+![The colors of the aurora: green, blue, violet, red, teal and green again](docs/colors.jpg)
+
+![Ten seconds of the aurora at real speed](docs/movement.webp)
+
+## Install
+
+In the desktop app, open **+** next to the prompt box, then **Plugins** and **Add marketplace**. Enter `LeventAksakal/aurora-borealis` and install **Aurora Borealis**.
+
+Or type this in Claude Code:
+
+```
+/plugin install aurora-borealis --marketplace LeventAksakal/aurora-borealis
+```
+
+The aurora appears in the next session you open.
+
+## Make it yours
+
+Type `/sky` and pick one:
+
+- **Colors drift every few minutes** (the default). Green, blue, violet, red and teal, three minutes each, melting into one another.
+- **Colors follow Claude.** See from across the room what your session is doing.
+- **Low power.** About a quarter less work for the graphics card, and it runs on weak cards too. Good on battery.
+- **No aurora.** Keeps the dark theme with a plain night-blue background.
+
+## When the colors follow Claude
+
+![One session as its context fills up](docs/follow.jpg)
+
+| Color | What it means |
+| --- | --- |
+| Gold, breathing slowly | Claude is waiting for you |
+| Violet | Claude is thinking |
+| Teal | Claude is using a tool |
+| Green | Claude is writing, or done |
+| Magenta and red creeping in | The context is filling up |
+
+In both modes the sky also moves with the session: it is brighter and faster while Claude works, more curtains appear as the context fills or subagents run, and a meteor falls when an answer is finished.
+
+## If something looks off
+
+- **The aurora stands still.** It pauses while the Claude window is in the background. It is also a still picture when Reduce Motion is on, on phones, and on graphics cards too slow for the full version: try low power in `/sky`.
+- **There is no aurora.** Open a new session. Terminals and editor extensions cannot show a background, so there you get nothing.
+- **It is always dark.** That is on purpose: an aurora has no daytime.
+
+Anything else: [open an issue](https://github.com/LeventAksakal/aurora-borealis/issues). For a security problem, use [a private report](https://github.com/LeventAksakal/aurora-borealis/security/advisories/new).
+
+## Privacy
+
+It reads how full the context is and what Claude is doing, never your messages. It sends nothing and keeps only your `/sky` choice, on your computer.
+
+## How it works
+
+The curtains are a plasma simulation on your graphics card, with colors from the heights where oxygen and nitrogen really glow. [How the sky is made](docs/how-it-works.md) explains the method and [the physics](docs/aurora-physics.md) lists the sources. To change the sky, edit `shader/sky.ts` and run `node shader/build.mjs`.
+
+## License
+
+[MIT](LICENSE). `hooks/make-colors.js` is Anthropic's palette helper for mods.
