@@ -1,10 +1,9 @@
 import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
 
 import { makeColors } from './make-colors.js'
-import { STILL } from './still'
 
 // Shown once after an update, so it is clear which version is on screen.
-const VERSION = '1.1.0'
+const VERSION = '1.1.1'
 
 // Where the colors come from. The shape and the movement are the same in both.
 const COLORS = {
@@ -21,7 +20,7 @@ const CYCLE = [1, 3, 4, 5, 2] as const
 // How long each lasts. Chosen: "every few minutes", slow enough that no change is seen happening.
 const EACH = 180_000
 
-// The dark blue the sky starts from: all there is when the aurora is off.
+// The dark blue the sky rises from: shown until the shader starts, and alone where none runs or the aurora is off.
 const DUSK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="none"><rect width="16" height="10" fill="#060d16"/></svg>'
 
 // Dark mode only: an aurora has no daytime.
@@ -216,12 +215,12 @@ export const register: Register = on => {
     }
     const { Shader, Svg } = $.ui.resolve(e)
     const values = { storm: fill, act: ACTS[doing], agents: Math.min(agents.size, 4), meteor, seed, tone: toneNow(), glide: colors === 'cycle' ? glide : 0 }
-    const alt = 'Aurora and stars'
+    const alt = 'Night sky'
     if (e.surface === 'mobile' || colors === 'off') {
-      return <Svg source={colors === 'off' ? DUSK : STILL} alt={alt} />
+      return <Svg source={DUSK} alt={alt} />
     }
 
     // A shader's file has to be written out in its element.
-    return low ? <Shader module="./sky-low.ts" values={values}><Svg source={STILL} alt={alt} /></Shader> : <Shader module="./sky.ts" values={values}><Svg source={STILL} alt={alt} /></Shader>
+    return low ? <Shader module="./sky-low.ts" values={values}><Svg source={DUSK} alt={alt} /></Shader> : <Shader module="./sky.ts" values={values}><Svg source={DUSK} alt={alt} /></Shader>
   })
 }

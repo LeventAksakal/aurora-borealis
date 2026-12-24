@@ -43,8 +43,8 @@ In both modes the sky also moves with the session: it is brighter and faster whi
 
 ## If something looks off
 
-- **The aurora stands still.** It pauses while the Claude window is in the background. It is also a still picture when Reduce Motion is on, on phones, and on graphics cards too slow for the full version: try low power in `/sky`.
-- **There is no aurora.** Open a new session. Terminals and editor extensions cannot show a background, so there you get nothing.
+- **The aurora stands still.** It pauses while the Claude window is in the background.
+- **There is no aurora.** Open a new session. The background stays a plain night blue when Reduce Motion is on, on phones, and on graphics cards too slow for the full version: try low power in `/sky`. Terminals and editor extensions cannot show a background, so there you get nothing.
 - **It is always dark.** That is on purpose: an aurora has no daytime.
 
 Anything else: [open an issue](https://github.com/LeventAksakal/aurora-borealis/issues). For a security problem, use [a private report](https://github.com/LeventAksakal/aurora-borealis/security/advisories/new).
