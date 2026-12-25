@@ -14,6 +14,7 @@ const v = values({
   seed: [0, 1023], // a different sky for each session
   tone: [0, 6], // a color of the cycle (toneOf), 0 for the one that follows the session
   glide: [0, 1], // 1: colors change over a minute or two, 0: within seconds
+  rest: [0, 1], // 1: nobody is looking, so everything comes to a standstill
 })
 
 // How each thing the session does looks: power, speed, mood, breathing. Mood is
@@ -71,6 +72,10 @@ const steady = (p: vec2): vec4 => {
 // Texels 2 and 3: storm, power, mood, breathe; agents, exposure, speed, red. Eased here, so
 // the sky turns over seconds however fast the session changes what it is doing.
 // Texel 4: where the last meteor starts and which way it goes.
+// Texel 5: the sky's own time, the seconds it has stood still, and its pace: 1 moving, 0 at a standstill.
+
+// Seconds in which the sky loses two thirds of its pace. Chosen: soft enough not to look like a hang, and still in 7 s.
+const SLOW = 1.5
 
 // Pace of the arcs, and of the rays along them, against measured ones: docs/aurora-physics.md.
 const FLOW = 1.6
@@ -81,7 +86,7 @@ const SLIDE = 1.7
 const DRIFT = 45
 const ease = (s: number): number => mix(s, DRIFT, v.glide)
 
-const clock: Buffer = buffer({ size: [5, 1], float: 32, filter: 'nearest' }, p => {
+const clock: Buffer = buffer({ size: [6, 1], float: 32, filter: 'nearest' }, p => {
   const a = clock.at(vec2(0, 0))
   const b = clock.at(vec2(1, 0))
   const alive = a.w > 0.5
@@ -89,16 +94,26 @@ const clock: Buffer = buffer({ size: [5, 1], float: 32, filter: 'nearest' }, p =
   const plan = ACTS.at(act)
   const own = step(0.5, v.tone)
   const tone = toneOf(v.tone)
+  const own5 = clock.at(vec2(5, 0))
+  const goal = v.rest > 0.5 ? 0 : 1
+  let run = alive ? mix(goal, own5.z, exp(-dt / SLOW)) : goal
+  run = run < 0.01 ? 0 : run
+  // Standing still, the last moment is kept as it is: counting the lost seconds would round differently each frame.
+  const lost = alive ? (run > 0 ? own5.y + dt * (1 - run) : time - own5.x) : 0
+  const moment = alive && run <= 0 ? own5.x : time - lost
   if (p.cell.x < 0.5) {
     // Both drifts follow time alone: when the app clears the buffers, the arcs stay
-    // where they were. Both wrap where every drift that uses them has come round a
+    // where they were, or move on by the seconds the sky has stood still. Both wrap where every drift that uses them has come round a
     // whole number of times, so days of uptime cost no precision.
     return vec4(
-      mod(40 + v.seed * 11 + time * FLOW, 256000),
-      mod(40 + v.seed * 7 + time * SLIDE, 25600),
+      mod(40 + v.seed * 11 + moment * FLOW, 256000),
+      mod(40 + v.seed * 7 + moment * SLIDE, 25600),
       alive ? mix(tone.z * own, a.z, exp(-dt / ease(2.2))) : tone.z * own,
       alive ? 2 : 1,
     )
+  }
+  if (p.cell.x > 4.5) {
+    return vec4(moment, lost, run, 0)
   }
   if (p.cell.x > 3.5) {
     const id = floor(b.z + 0.5)
@@ -128,6 +143,11 @@ const clock: Buffer = buffer({ size: [5, 1], float: 32, filter: 'nearest' }, p =
   const fall = abs(v.meteor - b.z) > 0.5
   return vec4(act, hit ? 0 : min(b.y + dt, 99), fall ? v.meteor : b.z, fall ? 0 : min(b.w + dt, 99))
 })
+
+// Everything that moves goes by the sky's own time, never by the app's. After 90 frames in which no pixel changes the
+// app draws 4 frames a second instead of 30, so at rest the picture has to be exactly the same from frame to frame.
+const now = (): number => clock.at(vec2(5, 0)).x
+const pace = (): number => clock.at(vec2(5, 0)).z
 
 // ---- The plasma, seen from above -------------------------------------------
 // Ground plane in km: x east, y north of the camera.
@@ -201,12 +221,16 @@ const stream: Buffer = buffer({ size: [192, 96], float: 16, filter: 'linear', re
 const DRAG = 0.25
 
 const plume: Buffer = buffer({ size: [320, 160], float: 16, filter: 'linear' }, p => {
+  // At a standstill the map is handed on untouched: even a step of no time smooths it a little.
+  if (pace() <= 0) {
+    return plume.at(p.cell)
+  }
   const c = clock.at(vec2(0, 0))
   const w = clock.at(vec2(2, 0))
   const extra = clock.at(vec2(3, 0)).x
   const km = vec2(LOW + p.uv * BOX)
   const h = vec2(1 / 192, 1 / 96)
-  const s = min(dt, 0.05) * (0.4 + 1.3 * clock.at(vec2(3, 0)).z)
+  const s = min(dt, 0.05) * (0.4 + 1.3 * clock.at(vec2(3, 0)).z) * pace()
   // E x B drift is the curl of the potential.
   // Read over 30 km. Read over 15, the shortest folds grew fastest and rolled each arc into a row
   // of even curls 25 km apart, which from below is a comb. Those over 60 km, the forks, stay.
@@ -294,7 +318,7 @@ const unit = (): number => max(size.x / 1600, size.y / 1000)
 // How far the arcs have turned from square across the picture. They wheel slowly from one
 // diagonal through level to the other and back, once in 25 minutes, so no direction lasts.
 // The rays keep running up to one point just above the picture: the Earth's field stays put.
-const heading = (): number => TURN * sin(time * 0.0042 + v.seed * 2.4)
+const heading = (): number => TURN * sin(now() * 0.0042 + v.seed * 2.4)
 
 // Seconds each light outlives the electrons that made it. Green oxygen holds its
 // light for about 0.7 s (docs/aurora-physics.md); nitrogen lets go at once, so its
@@ -524,7 +548,7 @@ const light = (a: vec4): vec3 => {
   const s = clock.at(vec2(3, 0)).w
   const gold = clock.at(vec2(0, 0)).z
   // Arcs overhead fill the top of the window, so they are held back a little there.
-  const breath = (1 - 0.35 * w.w * (0.5 + 0.5 * sin(time * 0.9)))
+  const breath = (1 - 0.35 * w.w * (0.5 + 0.5 * sin(now() * 0.9)))
   const cold = max(-w.z, 0)
   const deep = max(w.z, 0)
   // Low down the light comes through thick air: it loses blue and turns yellow-green.
@@ -546,9 +570,10 @@ const light = (a: vec4): vec3 => {
 // strong small sway (0.22 of the wide one) looked like smoke in water.
 const BEND = 0.11 // of 1000 points
 const sway = (uv: vec2): vec2 => {
+  const t = now()
   const wide = vec2(size / unit() / 1000)
-  const n = noise(vec2((uv - 0.5) * wide * 1.7 + vec2(40 + 3 * sin(time * 0.0043 + v.seed), 20 + 3 * cos(time * 0.0031 + v.seed * 1.7))))
-  const f = noise(vec2((uv - 0.5) * wide * 6.3 + vec2(90 + n.z * 1.5 - time * 0.011, 60 + n.w * 1.5 + time * 0.007)))
+  const n = noise(vec2((uv - 0.5) * wide * 1.7 + vec2(40 + 3 * sin(t * 0.0043 + v.seed), 20 + 3 * cos(t * 0.0031 + v.seed * 1.7))))
+  const f = noise(vec2((uv - 0.5) * wide * 6.3 + vec2(90 + n.z * 1.5 - t * 0.011, 60 + n.w * 1.5 + t * 0.007)))
   return vec2(uv + ((vec2(n.x, n.y) - 0.5) * 2 * BEND + (vec2(f.x, f.y) - 0.5) * 0.24 * BEND) / wide)
 }
 
@@ -650,7 +675,7 @@ const film = buffer({ scale: $FINE, float: 16, filter: 'linear' }, p => {
 const view = picture(p => {
   const sky = film.sample(p.uv)
   const st = stars.sample(p.uv)
-  const twinkle = 1 + 0.22 * sin(time * (0.7 + 1.9 * fract(st.a * 7.3)) + 6.283 * st.a)
+  const twinkle = 1 + 0.22 * sin(now() * (0.7 + 1.9 * fract(st.a * 7.3)) + 6.283 * st.a)
   const s = vec3(st.rgb * st.rgb * 5.4 * twinkle * sky.a + meteor(p.point))
   // Starlight is added as the film would show it, in squares, which are close to light.
   const out = vec3(sqrt(sky.rgb * sky.rgb + s * (1.6 * s + 0.2) / (s * (1.6 * s + 0.9) + 0.25)))

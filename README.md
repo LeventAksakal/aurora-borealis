@@ -39,11 +39,13 @@ Type `/sky` and pick one:
 | Green | Claude is writing, or done |
 | Magenta and red creeping in | The context is filling up |
 
+While you use another window, the color changes only when Claude starts to work, waits for you or is done.
+
 In both modes the sky also moves with the session: it is brighter and faster while Claude works, more curtains appear as the context fills or subagents run, and a meteor falls when an answer is finished.
 
 ## If something looks off
 
-- **The aurora stands still.** It pauses while the Claude window is in the background.
+- **The aurora stands still.** It rests to save power while you use another window, and after five minutes in which nothing happens. It moves again when you come back or Claude starts to work.
 - **There is no aurora.** Open a new session. The background stays a plain night blue when Reduce Motion is on, on phones, and on graphics cards too slow for the full version: try low power in `/sky`. Terminals and editor extensions cannot show a background, so there you get nothing.
 - **It is always dark.** That is on purpose: an aurora has no daytime.
 
@@ -51,7 +53,7 @@ Anything else: [open an issue](https://github.com/LeventAksakal/aurora-borealis/
 
 ## Privacy
 
-It reads how full the context is and what Claude is doing, never your messages. It sends nothing and keeps only your `/sky` choice, on your computer.
+It reads how full the context is, what Claude is doing and whether the Claude window is in use, never your messages. It sends nothing and keeps only your `/sky` choice, on your computer.
 
 ## How it works
 

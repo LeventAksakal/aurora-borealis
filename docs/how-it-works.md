@@ -22,7 +22,7 @@ Blind test: Claude Opus, a new reviewer for each sheet of four real frames and f
 
 ## Color and movement
 
-`hooks/register.tsx` sends seven numbers: how full the context is, what Claude is doing, subagents running, finished turns, a seed for each session, a color of the cycle, and how slowly colors change. Shape and movement never depend on where the color comes from.
+`hooks/register.tsx` sends eight numbers: how full the context is, what Claude is doing, subagents running, finished turns, a seed for each session, a color of the cycle, how slowly colors change, and whether to rest. Shape and movement never depend on where the color comes from.
 
 - **Drifting.** Each color lasts 180 seconds and is two thirds of the way to the next after 45. The order (green, blue, violet, red, teal) was chosen so that every color in between is one a real aurora has. All sessions read the same clock, so they show the same color.
 - **Following Claude.** The colors change within seconds. Gold is kept for the one state that asks something of you.
@@ -39,3 +39,24 @@ Read from the app's own drawing code on 24 December 2026:
 The sky is the same in every window. Over six sizes from 700 x 480 to 3440 x 1400, average brightness is 50 to 53 of 255, and 60 in a tall window, which has more aurora in it.
 
 What it costs, drawn flat out in a 2560 x 1392 window on an integrated Radeon: 3.0 ms a frame, against 4.7 in 1.0.2 and 4.3 in 1.0.1. Low power takes 1.1. The saving comes from skipping the dark half of the map and the arcs that are not lit, from a film curve worked out at the size of the light instead of every pixel, and from a smaller map. At the 30 frames a second the app draws, the card slows its clock and the app's own meter reads 5.3 to 6.0 ms. By the app's own estimate low power also runs on weak graphics cards. Until the shader starts, and where none runs, the background is the plain dark that the sky then rises from.
+
+## At rest
+
+The simulation runs on the graphics card alone. What a moving sky costs the processor is the app's own work: it reads a small copy of each frame back and checks it for flashes, for people with photosensitive epilepsy. A plugin cannot change that or ask for fewer than 30 frames a second. It can only stop moving.
+
+Measured on 25 December 2026 with the app's own player (app 19.39161.7), in Chrome, 2560 x 1392, on an integrated Radeon. Share of one processor core, over 10 to 12 seconds each:
+
+| What is drawn | Frames a second | Page | Graphics process | Together |
+| --- | --- | --- | --- | --- |
+| The sky in 1.1.1 | 29 | 28% | 19% | 47% |
+| Low power in 1.1.1 | 28 | 29% | 19% | 48% |
+| One plain moving gradient, no simulation | 29 | 30% | 17% | 47% |
+| The sky at rest | 3 | 3% | 2% | 5% |
+| Paused by the app | 0 | 0% | 0% | 0% |
+
+So the sky rests in two ways, both by rules read from the app's code (19.39161.7, and the same in 20.3155.1):
+
+- **Nobody at the window.** The app pauses a backdrop 20 seconds after its window goes out of use, but every new value starts those 20 seconds again. Up to 1.1.1 a session at work sent one at each step, so its sky hardly ever paused. Now `hooks/watch.tsx`, a drawing of no size beside the prompt, reports whether the window is in use, and `register.tsx` holds the values back until it is. When the colors follow Claude, one change still goes out each time Claude starts to work, waits or is done, and the sky then moves to that color and pauses again.
+- **Nothing happens.** After 90 frames in which no pixel changes, the app draws 4 frames a second. So after five minutes without anything new the sky slows down and stands exactly still. Its own clock (`now` in `shader/sky.ts`) stops for that, and goes on from the same moment later. `shader/build.mjs` refuses a pass that reads the app's time instead.
+
+While Claude works in a window that is in use, the sky keeps moving at the full cost.

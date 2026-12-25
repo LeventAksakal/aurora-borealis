@@ -13,6 +13,11 @@ const files = {
 const source = readFileSync(at('./sky.ts'), 'utf8')
 // The app reads a 32-bit buffer unblended even where it says 'linear': its steps then show as evenly spaced dark lines.
 for (const [made] of source.matchAll(/buffer\(\{[^}]*float: 32[^}]*\}/g)) if (!made.includes("filter: 'nearest'")) throw new Error('32-bit buffers are never blended by the app; say nearest and blend by hand: ' + made)
+// At rest the app draws less only while the picture is exactly the same from frame to frame, so what moves goes by now(),
+// which can stand still. The app's own time is for the clock that now() reads, and for the rise at the start.
+source.split('\n').forEach((line, i) => {
+  if (/\btime\b/.test(line.replace(/\/\/.*/, '')) && !/^import |const (lost|moment) = |mix\(DARK, /.test(line)) throw new Error(`shader/sky.ts:${i + 1} uses time, so the sky never stands still; use now(): ${line.trim()}`)
+})
 for (const [name, sizes] of Object.entries(files)) {
   const fill = { ...camera, ...sizes }
   writeFileSync(at('../hooks/' + name + '.ts'), '// Written by shader/build.mjs from shader/sky.ts: edit that file, not this one.\n' + source.replace(/\$([A-Z]+)/g, (all, k) => fill[k] ?? all))

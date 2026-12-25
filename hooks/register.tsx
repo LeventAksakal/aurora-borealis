@@ -1,9 +1,9 @@
-import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
+import type { EngineInterface, Register, ThemeSetArgs, Timer } from 'claude-code'
 
 import { makeColors } from './make-colors.js'
 
 // Shown once after an update, so it is clear which version is on screen.
-const VERSION = '1.1.1'
+const VERSION = '1.2.0'
 
 // Where the colors come from. The shape and the movement are the same in both.
 const COLORS = {
@@ -19,6 +19,11 @@ const isColors = (x: unknown): x is Colors => typeof x === 'string' && x in COLO
 const CYCLE = [1, 3, 4, 5, 2] as const
 // How long each lasts. Chosen: "every few minutes", slow enough that no change is seen happening.
 const EACH = 180_000
+
+// How long nothing may happen before the sky comes to a standstill. While it moves, the app checks each frame for
+// flashes on the processor; standing still it costs a ninth of that (docs/how-it-works.md, "At rest").
+// Chosen: longer than a color of the cycle, so somebody reading a long answer sees the sky move and change.
+const QUIET = 300_000
 
 // The dark blue the sky rises from: shown until the shader starts, and alone where none runs or the aurora is off.
 const DUSK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="none"><rect width="16" height="10" fill="#060d16"/></svg>'
@@ -58,14 +63,16 @@ const LOOK: ThemeSetArgs = {
 // Rows of ACTS in sky.ts.
 const ACTS = { idle: 0, waiting: 1, requesting: 2, thinking: 3, responding: 4, 'tool-input': 5, 'tool-use': 5 } as const
 
-let window = 0 // the context window `compactAt` was read for
-let compactAt = 1 // tokens at which the session compacts itself, or the whole window
 let colors: Colors = 'cycle'
 let low = false // less work for the graphics card
 let tone: number = CYCLE[0]
 let glide = 1 // 0 right after a choice, so its answer shows at once
 let doing: keyof typeof ACTS = 'idle'
 let fill = 0 // how near the session is to compacting itself, 0 to 1
+let window = 0 // the context window `compactAt` was read for
+let compactAt = 1 // tokens at which the session compacts itself, or the whole window
+let isWatched = true // whether the app's window is the one in use; true until watch.tsx says otherwise
+let isQuiet = false // nothing has happened for QUIET
 
 // Gold (6) while Claude waits for the person: the one state that asks something of them.
 // Otherwise 0, which leaves the color to what Claude is doing.
@@ -80,17 +87,64 @@ async function load($: EngineInterface, context: { tokens?: number; window: numb
   if (context.window !== window) {
     const usage = await $.session.usage({ breakdown: 'summary' })
     window = context.window
-    compactAt = usage.context.breakdown?.autoCompactThreshold ?? window
+    compactAt = usage.context.breakdown?.autoCompactThreshold || window || 1
   }
 
   return Math.min((context.tokens ?? 0) / compactAt, 1)
 }
 
-export const register: Register = on => {
-  let meteor = 0
-  const seed = Math.floor(Math.random() * 1024)
-  const agents = new Set<string>()
+type Values = { storm: number; act: number; agents: number; meteor: number; seed: number; tone: number; glide: number; rest: number }
 
+// What the person has to know from across the room: Claude waits for them, is done, or is at work.
+const stageOf = (act: number): number => (act === ACTS.waiting ? 1 : act === ACTS.idle ? 0 : 2)
+
+const seed = Math.floor(Math.random() * 1024)
+const agents = new Set<string>()
+let meteor = 0 // finished answers
+let sent: Values | undefined // what the shader was last given
+let drawn = '' // the last drawing asked for
+let quiet: Timer | undefined
+let canWatch = true // false once watch.tsx failed
+
+// The app stops a sky that nobody looks at after 20 seconds, but every new value starts those 20 seconds again, and
+// a session at work has a new one at each step. So with nobody there the values stay as they are, but for the
+// one change worth a look from across the room, and the sky comes to a standstill.
+function valuesNow(): Values {
+  const live = { storm: fill, act: ACTS[doing], agents: Math.min(agents.size, 4), meteor, seed, tone: toneNow(), glide: colors === 'cycle' ? glide : 0, rest: 0 }
+  if (isWatched && !isQuiet) {
+    return live
+  }
+  const isNews = colors === 'follow' && sent !== undefined && stageOf(sent.act) !== stageOf(live.act)
+
+  return { ...(isNews ? live : (sent ?? live)), rest: 1 }
+}
+
+// Asks for a new drawing only when it would differ: each one is a round trip to the app.
+function show($: EngineInterface): void {
+  const values = valuesNow()
+  const next = colors === 'off' ? 'off' : JSON.stringify([low, values])
+  if (next !== drawn) {
+    drawn = next
+    sent = values
+    $.ui.invalidate('ui.render')
+  }
+}
+
+// Something happened: the sky moves, and the wait for the next standstill starts over. None while Claude works.
+function stir($: EngineInterface): void {
+  isQuiet = false
+  quiet?.cancel()
+  quiet = undefined
+  if (doing === 'idle' || doing === 'waiting') {
+    quiet = $.clock.after(QUIET, () => {
+      isQuiet = true
+      show($)
+    })
+  }
+  show($)
+}
+
+export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     try {
       await $.theme.set(LOOK)
@@ -105,13 +159,15 @@ export const register: Register = on => {
     $.clock.every(EACH, async () => {
       tone = toneAt(await $.clock.now())
       glide = 1
-      if (colors === 'cycle') {
-        $.ui.invalidate('ui.render')
-      }
+      show($)
     })
-    const { context } = await $.session.usage()
-    fill = await load($, context)
-    $.ui.invalidate('ui.render')
+    try {
+      const { context } = await $.session.usage()
+      fill = await load($, context)
+    } catch (error) {
+      $.ui.log('aurora-borealis: ' + String(error)) // the sky starts as for an empty context
+    }
+    stir($)
     try {
       await $.command.register({ name: 'sky', immediate: true, description: 'Aurora: choose its colors, save power or turn it off' })
     } catch (error) {
@@ -139,12 +195,12 @@ export const register: Register = on => {
     const picked = (Object.keys(COLORS) as Colors[]).find(k => label(k) === said)
     if (said === power) {
       low = !low
-      $.ui.invalidate('ui.render')
+      stir($)
       await $.store.set('low', low)
     } else if (picked !== undefined) {
       colors = picked
       glide = 0
-      $.ui.invalidate('ui.render')
+      stir($)
       await $.store.set('colors', colors)
     }
 
@@ -152,11 +208,15 @@ export const register: Register = on => {
   })
 
   on('session.measure', async ($, e, next) => {
-    const now = await load($, e.context)
-    // Steps of 2%: the sky does not need every message.
-    if (Math.abs(now - fill) >= 0.02) {
-      fill = now
-      $.ui.invalidate('ui.render')
+    try {
+      const now = await load($, e.context)
+      // Steps of 2%: the sky does not need every message.
+      if (Math.abs(now - fill) >= 0.02) {
+        fill = now
+        show($)
+      }
+    } catch (error) {
+      $.ui.log('aurora-borealis: ' + String(error)) // the sky keeps the last figure
     }
 
     return next(e)
@@ -164,9 +224,14 @@ export const register: Register = on => {
 
   on('session.state', ($, e, next) => {
     const now = e.status === 'busy' ? (doing === 'idle' || doing === 'waiting' ? 'requesting' : doing) : e.status
-    if (now !== doing) {
+    // Idle means no subagent runs either: one that was stopped never says it is done, and its curtain would stay.
+    const isOver = e.status === 'idle' && agents.size > 0
+    if (isOver) {
+      agents.clear()
+    }
+    if (now !== doing || isOver) {
       doing = now
-      $.ui.invalidate('ui.render')
+      stir($)
     }
 
     return next(e)
@@ -179,7 +244,7 @@ export const register: Register = on => {
     const passing = mode === 'requesting' && doing !== 'idle' && doing !== 'waiting'
     if (e.surface === 'desktop' && mode !== doing && !passing) {
       doing = mode
-      $.ui.invalidate('ui.render')
+      stir($)
     }
 
     return next(e)
@@ -188,7 +253,7 @@ export const register: Register = on => {
   on('turn.start', ($, e, next) => {
     if (e.agentId !== undefined) {
       agents.add(e.agentId)
-      $.ui.invalidate('ui.render')
+      stir($)
     }
 
     return next(e)
@@ -197,16 +262,47 @@ export const register: Register = on => {
   on('turn.complete', ($, e, next) => {
     if (e.agentId !== undefined) {
       agents.delete(e.agentId)
-      $.ui.invalidate('ui.render')
     } else {
       doing = 'idle'
       if (e.reason === 'answer') {
         meteor = (meteor + 1) % 64
       }
-      $.ui.invalidate('ui.render')
+    }
+    stir($)
+
+    return next(e)
+  })
+
+  on('ui.message', ($, e, next) => {
+    const said = (e.data as { isWatched?: unknown } | null)?.isWatched
+    if (e.element === 'watch' && typeof said === 'boolean' && said !== isWatched) {
+      isWatched = said
+      stir($)
     }
 
     return next(e)
+  })
+
+  // Without the watch the sky moves as if somebody always looked, and stops when nothing happens.
+  on('ui.fault', ($, e, next) => {
+    if (e.element === 'watch') {
+      canWatch = false
+      isWatched = true
+      $.ui.log('aurora-borealis: ' + e.reason)
+      stir($)
+    }
+
+    return next(e)
+  })
+
+  // A cell of no width takes no room beside the prompt.
+  on('ui.render', { component: 'BesidePrompt' }, ($, e, next) => {
+    if (e.surface !== 'desktop' || e.plugin !== 'aurora-borealis' || !canWatch || colors === 'off') {
+      return next(e)
+    }
+    const { Box, Client } = $.ui.resolve(e)
+
+    return <Box width={0} height={0}><Client key="watch" module="./watch.tsx" props={seed} width={0} height={0} /></Box>
   })
 
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
@@ -214,11 +310,11 @@ export const register: Register = on => {
       return next(e)
     }
     const { Shader, Svg } = $.ui.resolve(e)
-    const values = { storm: fill, act: ACTS[doing], agents: Math.min(agents.size, 4), meteor, seed, tone: toneNow(), glide: colors === 'cycle' ? glide : 0 }
     const alt = 'Night sky'
     if (e.surface === 'mobile' || colors === 'off') {
       return <Svg source={DUSK} alt={alt} />
     }
+    const values = (sent ??= valuesNow())
 
     // A shader's file has to be written out in its element.
     return low ? <Shader module="./sky-low.ts" values={values}><Svg source={DUSK} alt={alt} /></Shader> : <Shader module="./sky.ts" values={values}><Svg source={DUSK} alt={alt} /></Shader>
