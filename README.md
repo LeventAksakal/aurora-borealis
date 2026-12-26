@@ -53,7 +53,7 @@ Anything else: [open an issue](https://github.com/LeventAksakal/aurora-borealis/
 
 ## Privacy
 
-It reads how full the context is, what Claude is doing and whether the Claude window is in use, never your messages. It sends nothing and keeps only your `/sky` choice, on your computer.
+It reads how full the context is, what Claude is doing, whether the Claude window is in use and the session's id, which gives each session its own sky. It never reads your messages. It sends nothing and keeps only your `/sky` choice, on your computer.
 
 ## How it works
 
