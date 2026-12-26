@@ -72,8 +72,10 @@ const steady = (p: vec2): vec4 => {
 // Texel 1: last act, seconds since a tool last started, last meteor count, its age.
 // Texels 2 and 3: storm, power, mood, breathe; agents, exposure, speed, red. Eased here, so
 // the sky turns over seconds however fast the session changes what it is doing.
-// Texel 4: where the last meteor starts and which way it goes.
-// Texel 5: the sky's own time, the seconds it has stood still, and its pace: 1 moving, 0 at a standstill.
+// Texel 4: which way the last shooting star goes.
+// Texel 5: the sky's own time, the seconds it has stood still, its pace (1 moving, 0 at a standstill), and its seed.
+// Texel 6: the last count of finished answers as the app hands it over.
+// Texels 7 and 8: where each shooting star lights up, how far its head has come, and how bright the head is.
 
 // Seconds in which the sky loses two thirds of its pace. Chosen: soft enough not to look like a hang, and still in 7 s.
 const SLOW = 1.5
@@ -87,7 +89,20 @@ const SLIDE = 1.7
 const DRIFT = 45
 const ease = (s: number): number => mix(s, DRIFT, v.glide)
 
-const clock: Buffer = buffer({ size: [6, 1], float: 32, filter: 'nearest' }, p => {
+// Shooting stars, when an answer is finished: one, and two times in five a fainter one behind it on nearly the same line,
+// as in a shower. They burn 100 km up, the foot of the curtains, and are drawn in front of them.
+const FLIGHT = 0.7 // s from first light to last. Most real ones last 0.2 to 1 s.
+// It flies towards the middle of the window from the upper part of either side, 14 to 37 degrees down.
+const sideOf = (id: number): number => (hash(vec2(id, 7), 6.1) > 0.5 ? 1 : -1)
+const startOf = (id: number): vec2 => {
+  const x = 0.06 + 0.36 * hash(vec2(id, 3), 1.1)
+  return vec2(size * vec2(sideOf(id) > 0 ? x : 1 - x, 0.95 - 0.2 * hash(vec2(id, 9), 2.3)))
+}
+const LATER = 0.45 // s the second one comes behind the first
+// Light along the path, 0 to 1: it brightens as the air thickens, flares, and is gone.
+const burn = (s: number): number => (0.12 + 0.88 * smoothstep(0, 0.72, s)) * smoothstep(1, 0.86, s) * (1 + 0.9 * exp(-(s - 0.8) * (s - 0.8) * 500))
+
+const clock: Buffer = buffer({ size: [9, 1], float: 32, filter: 'nearest' }, p => {
   const a = clock.at(vec2(0, 0))
   const b = clock.at(vec2(1, 0))
   const alive = a.w > 0.5
@@ -102,25 +117,44 @@ const clock: Buffer = buffer({ size: [6, 1], float: 32, filter: 'nearest' }, p =
   // Standing still, the last moment is kept as it is: counting the lost seconds would round differently each frame.
   const lost = alive ? (run > 0 ? own5.y + dt * (1 - run) : time - own5.x) : 0
   const moment = alive && run <= 0 ? own5.x : time - lost
+  // The app keeps the sky when the person goes to another session, and glides every value over to the new one. Glided,
+  // a seed sweeps the clocks through hours within a second. So the seed of the first frame stays.
+  const seed = alive ? own5.w : v.seed
+  // The app glides from count to count, a share of 1 - exp(-dt / 0.3) each frame: from two frames follows the count it
+  // is on its way to. One more is a finished answer. Any other change is another session, and nothing falls.
+  const was = clock.at(vec2(6, 0)).x
+  const count = floor(was + (v.meteor - was) / (1 - exp(-dt / 0.3)) + 0.5)
+  const more = mod(count - b.z + 64, 64)
+  const fall = more > 0.5 && more < 1.5
+  const id = alive ? (more > 0.5 ? count : b.z) : v.meteor
+  const age = alive ? (fall ? 0 : min(b.w + dt, 99)) : 99
   if (p.cell.x < 0.5) {
     // Both drifts follow time alone: when the app clears the buffers, the arcs stay
     // where they were, or move on by the seconds the sky has stood still. Both wrap where every drift that uses them has come round a
     // whole number of times, so days of uptime cost no precision.
     return vec4(
-      mod(40 + v.seed * 11 + moment * FLOW, 256000),
-      mod(40 + v.seed * 7 + moment * SLIDE, 25600),
+      mod(40 + seed * 11 + moment * FLOW, 256000),
+      mod(40 + seed * 7 + moment * SLIDE, 25600),
       alive ? mix(tone.z * own, a.z, exp(-dt / ease(2.2))) : tone.z * own,
       alive ? 2 : 1,
     )
   }
+  if (p.cell.x > 6.5) {
+    const second = p.cell.x > 7.5
+    const s = (age - (second ? LATER : 0)) / FLIGHT
+    const from = vec2(startOf(id) + (second ? size * vec2(0.17, 0.02) : vec2(0)))
+    const is = s > 0 && s < 1 && (!second || hash(vec2(id, 11), 8.9) > 0.6)
+    return vec4(from, clamp(s, 0, 1), is ? burn(s) * (second ? 0.55 : 1) : 0)
+  }
+  if (p.cell.x > 5.5) {
+    return vec4(v.meteor, 0, 0, 0)
+  }
   if (p.cell.x > 4.5) {
-    return vec4(moment, lost, run, 0)
+    return vec4(moment, lost, run, seed)
   }
   if (p.cell.x > 3.5) {
-    const id = floor(b.z + 0.5)
-    const slope = -0.35 - 0.5 * hash(vec2(id, 5), 4.7)
-    const from = vec2(size * vec2(0.15 + 0.6 * hash(vec2(id, 3), 1.1), 0.97 - 0.12 * hash(vec2(id, 9), 2.3)))
-    return vec4(from, vec2(vec2(hash(vec2(id, 7), 6.1) > 0.5 ? 1 : -1, slope) / sqrt(1 + slope * slope)))
+    const slope = -0.25 - 0.5 * hash(vec2(id, 5), 4.7)
+    return vec4(vec2(sideOf(id), slope) / sqrt(1 + slope * slope), 0, 0)
   }
   if (p.cell.x > 1.5) {
     // The camera meters the scene: a storm is exposed for, as a photographer would.
@@ -130,7 +164,7 @@ const clock: Buffer = buffer({ size: [6, 1], float: 32, filter: 'nearest' }, p =
       // Twelve wide readings, not the smallest copy: that one leaves out part of the window, more at some sizes.
       scene = 0
       for (let i = 0; i < 12; i++) {
-        scene += dot(beam.sample(vec2((mod(i, 4) + 0.5) / 4, (floor(i / 4) + 0.5) / 3), -1.74 + 7.5).rgb, vec3(0.3, 0.45, 0.25)) / 12
+        scene += dot(beam.sample(vec2((mod(i, 4) + 0.5) / 4, (floor(i / 4) + 0.5) / 3), -0.62 + 7.5).rgb, vec3(0.3, 0.45, 0.25)) / 12
       }
     }
     const want = p.cell.x < 2.5 ? vec4(v.storm, plan.x, mix(plan.z, tone.x, own), plan.w) : vec4(v.agents, (0.29 + 0.1 * plan.x) * (1 - 0.3 * v.storm) / (0.62 + 6 * scene), plan.y, mix(v.storm, tone.y, own))
@@ -141,14 +175,14 @@ const clock: Buffer = buffer({ size: [6, 1], float: 32, filter: 'nearest' }, p =
     return vec4(act, 99, v.meteor, 99)
   }
   const hit = act > 4.5 && b.x < 4.5
-  const fall = abs(v.meteor - b.z) > 0.5
-  return vec4(act, hit ? 0 : min(b.y + dt, 99), fall ? v.meteor : b.z, fall ? 0 : min(b.w + dt, 99))
+  return vec4(act, hit ? 0 : min(b.y + dt, 99), id, age)
 })
 
 // Everything that moves goes by the sky's own time, never by the app's. After 90 frames in which no pixel changes the
 // app draws 4 frames a second instead of 30, so at rest the picture has to be exactly the same from frame to frame.
 const now = (): number => clock.at(vec2(5, 0)).x
 const pace = (): number => clock.at(vec2(5, 0)).z
+const seedOf = (): number => clock.at(vec2(5, 0)).w
 
 // ---- The plasma, seen from above -------------------------------------------
 // Ground plane in km: x east, y north of the camera.
@@ -208,7 +242,7 @@ const breezeAt = (uv: vec2): vec2 => {
 }
 
 // Sideways push the plasma has had since it left its arc: xy in km.
-const stream: Buffer = buffer({ size: [192, 96], float: 16, filter: 'linear', repeat: 3 }, p => {
+const stream: Buffer = buffer({ size: [192, 96], float: 16, filter: 'linear', repeat: 10 }, p => {
   const c = p.cell
   const d = plume.sample(p.uv)
   const near = stream.at(vec2(c.x - 1, c.y)).x + stream.at(vec2(c.x + 1, c.y)).x + stream.at(vec2(c.x, c.y - 1)).x + stream.at(vec2(c.x, c.y + 1)).x
@@ -319,7 +353,7 @@ const unit = (): number => max(size.x / 1600, size.y / 1000)
 // How far the arcs have turned from square across the picture. They wheel slowly from one
 // diagonal through level to the other and back, once in 25 minutes, so no direction lasts.
 // The rays keep running up to one point just above the picture: the Earth's field stays put.
-const heading = (): number => TURN * sin(now() * 0.0042 + v.seed * 2.4)
+const heading = (): number => TURN * sin(now() * 0.0042 + seedOf() * 2.4)
 
 // Seconds each light outlives the electrons that made it. Green oxygen holds its
 // light for about 0.7 s (docs/aurora-physics.md); nitrogen lets go at once, so its
@@ -331,7 +365,7 @@ const peak = (n: number): number => 4 * max(n - 0.35, 0) * max(n - 0.35, 0)
 // A second field of the same grid drops most of them at random: left alone, a grid of rays is a comb.
 const odd = (a: number, b: number): number => peak(a) * 3.4 * b * b
 
-const sheets: Buffer = buffer({ size: [224, 352], float: 16, filter: 'linear' }, p => {
+const sheets: Buffer = buffer({ size: [896, 352], float: 16, filter: 'linear' }, p => {
   const c = clock.at(vec2(0, 0))
   const hit = clock.at(vec2(1, 0))
   const w = clock.at(vec2(2, 0))
@@ -347,12 +381,12 @@ const sheets: Buffer = buffer({ size: [224, 352], float: 16, filter: 'linear' },
   // wound the plasma tight, and the detail there widens instead of flickering.
   // Length counts along the arc as it runs in the picture: counted straight up and across the map, every arc
   // seen at a slant looked packed, lost its patches and got one even edge.
-  const slant = length(vec2(dx(m.y) * 224 / AROUND, dy(m.y) * 2 / STEP))
-  const pack = abs(dx(m.x) * dy(m.y) - dy(m.x) * dx(m.y)) * 224 / AROUND * 2 / STEP / max(slant, 0.001) / s
-  const blur = pack * s * AROUND / 224
+  const slant = length(vec2(dx(m.y) * 896 / AROUND, dy(m.y) * 2 / STEP))
+  const pack = abs(dx(m.x) * dy(m.y) - dy(m.x) * dx(m.y)) * 896 / AROUND * 2 / STEP / max(slant, 0.001) / s
+  const blur = pack * s * AROUND / 896
   // Where a fold pulls the plasma apart, a sheet of electrons does not get wider: it gets fainter, or a fold
   // overhead fills with one flat white patch.
-  const spread = length(vec2(dx(m.y) * 224 / AROUND, dy(m.y) / STEP)) / s / CLOSE
+  const spread = length(vec2(dx(m.y) * 896 / AROUND, dy(m.y) / STEP)) / s / CLOSE
   const thinned = min(1, 0.1 + 1.1 * spread * spread)
   const shear = dx(m.y) * dx(m.y) + dy(m.y) * dy(m.y)
   let green = 0
@@ -404,7 +438,7 @@ const sheets: Buffer = buffer({ size: [224, 352], float: 16, filter: 'linear' },
   const strand = max(0.15, 1 + 2.4 * (fine * (2 * n3.w * (n3.z - 0.5) + 0.6 * (n3.x - 0.5)) + smoothstep(0.9, 0.3, blur) * loose * 0.8 * (hair.x - 0.5)))
   const coarse = smoothstep(5, 1.5, blur) * loose * 0.5
   // A tool call sends a bright front down the arcs.
-  const front = (m.x * (1 - 2 * mod(v.seed, 2)) + 700 - hit.y * 420) / 90
+  const front = (m.x * (1 - 2 * mod(seedOf(), 2)) + 700 - hit.y * 420) / 90
   const wave = exp(-front * front) * step(hit.y, 5)
   const v1 = noise(vec2(m.x / 26 + 3, m.y / 17 + c.y * 0.02))
     // Light in a curtain is blotchy: patches of 10 to 30 km, bent by each other so none is round.
@@ -478,10 +512,10 @@ const WEIGHT = table([
 
 // The four lights start at different heights. Moved to one height here, a line of sight reads them all at once.
 const LINE0 = vec4(4.581, 4.95, 4.635, 4.56) // ln of each emission's lower edge, km
-const level: Buffer = buffer({ size: [224, 352], float: 16, filter: 'linear' }, p => {
+const level: Buffer = buffer({ size: [896, 352], float: 16, filter: 'linear' }, p => {
   const up = vec4((LINE0 - 4.56) / SPAN)
   // Slow electrons stop high up, where they have drifted apart: the tall lights have no fine rays, only the low ones do.
-  const veil = max(0.0016, 1 / 224)
+  const veil = max(0.0016, 1 / 896)
   let tall = 0
   let all = 0
   for (let i = 0; i < 5; i++) {
@@ -492,13 +526,13 @@ const level: Buffer = buffer({ size: [224, 352], float: 16, filter: 'linear' }, 
   }
   // Slopes in the map above are worked out for two columns at a time, which leaves a row of fine teeth along an edge.
   // Two reads half a column apart on either side cancel exactly that.
-  const half = 0.5 / 224
+  const half = 0.5 / 896
   const low = (sheets.sample(vec2(p.uv.x - half, p.uv.y + up.x)).x + sheets.sample(vec2(p.uv.x + half, p.uv.y + up.x)).x) / 2
   const hem = (sheets.sample(vec2(p.uv.x - half, p.uv.y)).w + sheets.sample(vec2(p.uv.x + half, p.uv.y)).w) / 2
   return vec4(low, sheets.sample(vec2(p.uv.x, p.uv.y + up.y)).y, tall / all, hem)
 })
 
-const curtain: Buffer = buffer({ size: [224, 352], float: 16, filter: 'linear', repeat: 5 }, p => {
+const curtain: Buffer = buffer({ size: [896, 352], float: 16, filter: 'linear', repeat: 5 }, p => {
   const hop = hopOf(turn)
   const w1 = WEIGHT.at(turn)
   const w2 = vec4(w1 * w1)
@@ -573,14 +607,14 @@ const BEND = 0.11 // of 1000 points
 const sway = (uv: vec2): vec2 => {
   const t = now()
   const wide = vec2(size / unit() / 1000)
-  const n = noise(vec2((uv - 0.5) * wide * 1.7 + vec2(40 + 3 * sin(t * 0.0043 + v.seed), 20 + 3 * cos(t * 0.0031 + v.seed * 1.7))))
+  const n = noise(vec2((uv - 0.5) * wide * 1.7 + vec2(40 + 3 * sin(t * 0.0043 + seedOf()), 20 + 3 * cos(t * 0.0031 + seedOf() * 1.7))))
   const f = noise(vec2((uv - 0.5) * wide * 6.3 + vec2(90 + n.z * 1.5 - t * 0.011, 60 + n.w * 1.5 + t * 0.007)))
   return vec2(uv + ((vec2(n.x, n.y) - 0.5) * 2 * BEND + (vec2(f.x, f.y) - 0.5) * 0.24 * BEND) / wide)
 }
 
-// The aurora has no edge finer than a point of the window, so it is worked out at 0.3 of that. Its smaller
+// The aurora has no edge finer than a point of the window, so it is worked out at 0.65 of that. Its smaller
 // copies are what the lens and the air scatter, and what the camera meters.
-const beam = buffer({ scale: 0.3, float: 16, filter: 'mipmap' }, p => vec4(light(aim(sway(p.uv))), 1))
+const beam = buffer({ scale: 0.65, float: 16, filter: 'mipmap' }, p => vec4(light(aim(sway(p.uv))), 1))
 
 // ---- Stars -----------------------------------------------------------------
 // Three depths of jittered cells. Counts climb as 10^(0.5 x magnitude), so most
@@ -616,26 +650,40 @@ const stars = buffer({  filter: 'linear', once: true }, p => {
 
 // ---- The picture -----------------------------------------------------------
 
-// A finished turn drops one meteor: a head with a fading green-white train.
-const meteor = (pt: vec2): vec3 => {
-  const age = clock.at(vec2(1, 0)).w
-  if (age > 1.6) {
-    return vec3(0)
+// What each shooting star leaves along its path, one row each: rgb is light, a is how thick the line is there. Kept as a
+// small map, since worked out for every pixel it cost as much as the rest of this pass and weak cards lost the sky.
+const COMA = 0.13 // s the white-hot tail outlives the head
+const WAKE = 0.55 // s the green oxygen in the wake glows on. Chosen by eye: at 1 s it read as a scratch on the window.
+const trail = buffer({ size: [256, 2], float: 16, filter: 'linear' }, p => {
+  const s = p.uv.x
+  const second = p.cell.y > 0.5
+  const since = clock.at(vec2(1, 0)).w - (second ? LATER : 0) - s * FLIGHT // seconds since the head was here
+  const id = clock.at(vec2(1, 0)).z
+  if (since < 0 || since > 4 || (second && hash(vec2(id, 11), 8.9) <= 0.6)) {
+    return vec4(0, 0, 0, 1)
   }
-  const path = clock.at(vec2(4, 0))
-  const from = path.xy
-  const way = path.zw
-  const far = size.y * 0.55
-  const head = far * (1 - exp(-age * 3.2))
-  const off = vec2(pt - from)
-  const along = dot(off, way)
-  const side = off.x * way.y - off.y * way.x
-  const u = clamp(along / max(head, 1), 0, 1)
-  const width = 0.5 + 0.9 * u
-  const train = pow(u, 2.5) * step(0, along) * step(along, head) * exp(-side * side / (width * width))
-  return vec3(vec3(0.55, 1, 0.8) * train * 1.6 * exp(-age * 2.2) * smoothstep(0, 0.12, age))
-}
+  // Oxygen's green first, then white-hot metal.
+  const hue = vec3(mix(vec3(0.45, 1, 0.82), vec3(1, 0.97, 0.9), smoothstep(0.1, 0.6, s)))
+  const lit = vec3((hue * exp(-since / COMA) * 1.3 + vec3(0.25, 1, 0.55) * exp(-since / WAKE) * 0.22) * burn(s) * (second ? 0.55 : 1))
+  return vec4(lit, 0.9 + 0.9 * exp(-since / 0.05))
+})
 
+const meteor = (pt: vec2): vec3 => {
+  const way = clock.at(vec2(4, 0)).xy
+  let sum = vec3(0)
+  for (let i = 0; i < 2; i++) {
+    const head = clock.at(vec2(7 + i, 0))
+    const far = (0.42 - 0.17 * i) * length(size)
+    const off = vec2(pt - head.xy)
+    const along = dot(off, way)
+    const side = off.x * way.y - off.y * way.x
+    const line = trail.sample(vec2(along / far, 0.25 + 0.5 * i))
+    const ahead = along - head.z * far
+    const glare = 1 / (1 + (ahead * ahead + side * side) * 0.13)
+    sum = vec3(sum + line.rgb * exp(-side * side / (line.a * line.a)) * step(0, along) * step(along, far) + vec3(0.85, 1, 0.97) * head.w * glare * glare)
+  }
+  return vec3(min(sum, vec3(1)))
+}
 
 // What the window shows before the sky is ready: the look's own darkest surface, #060d16.
 // Sky, stars and land all rise from it together, half a second in.
@@ -643,11 +691,11 @@ const DARK = vec3(0.0235, 0.051, 0.0863)
 
 
 // Film, worked out at the light's own size: rgb is the finished sky, a is how much of the stars it lets through.
-const film = buffer({ scale: 0.3, float: 16, filter: 'linear' }, p => {
+const film = buffer({ scale: 0.65, float: 16, filter: 'linear' }, p => {
   const ray = lookUp(p.uv)
   const up = ray.y / length(ray)
   const expose = clock.at(vec2(3, 0)).y
-  const beams = vec3(beam.at(p.cell).rgb + beam.sample(p.uv, -1.74 + 5).rgb * 0.07 + beam.sample(p.uv, -1.74 + 7.5).rgb * 0.08)
+  const beams = vec3(beam.at(p.cell).rgb + beam.sample(p.uv, -0.62 + 5).rgb * 0.07 + beam.sample(p.uv, -0.62 + 7.5).rgb * 0.08)
   const sky = vec3(mix(vec3(0.02, 0.031, 0.042), vec3(0.0058, 0.0062, 0.0108), smoothstep(0, 0.8, sqrt(max(up, 0)))))
   let lit = vec3(beams * expose + sky)
   // Corners a little darker, as a lens leaves them.
@@ -677,10 +725,12 @@ const view = picture(p => {
   const sky = film.sample(p.uv)
   const st = stars.sample(p.uv)
   const twinkle = 1 + 0.22 * sin(now() * (0.7 + 1.9 * fract(st.a * 7.3)) + 6.283 * st.a)
-  const s = vec3(st.rgb * st.rgb * 5.4 * twinkle * sky.a + meteor(p.point))
+  const s = vec3(st.rgb * st.rgb * 5.4 * twinkle * sky.a)
   // Starlight is added as the film would show it, in squares, which are close to light.
   const out = vec3(sqrt(sky.rgb * sky.rgb + s * (1.6 * s + 0.2) / (s * (1.6 * s + 0.9) + 0.25)))
-  return vec4(mix(DARK, out + (hash(p.pixel, 3.1) - 0.5) / 160, smoothstep(0.5, 2.1, time)), 1)
+  // In front of everything, so it takes the place of the light behind it: added to a bright curtain it would vanish.
+  const front = clock.at(vec2(1, 0)).w < 4 ? vec3(1 - (1 - out) * (1 - meteor(p.point))) : out
+  return vec4(mix(DARK, front + (hash(p.pixel, 3.1) - 0.5) / 160, smoothstep(0.5, 2.1, time)), 1)
 })
 
-export default shader({ fps: 30, passes: [grain, clock, course, breeze, stream, plume, sheets, level, curtain, beam, film, stars, view] })
+export default shader({ fps: 30, passes: [grain, clock, course, breeze, stream, plume, sheets, level, curtain, beam, film, stars, trail, view] })

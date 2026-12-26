@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "aurora-borealis",
-      "source": "./",
+      "source": "./plugin",
       "description": "A living aurora behind your conversations. Its colors drift every few minutes, or follow what Claude is doing."
     }
   ]

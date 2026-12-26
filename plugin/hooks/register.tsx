@@ -1,9 +1,9 @@
 import type { EngineInterface, Register, ThemeSetArgs, Timer } from 'claude-code'
 
-import { makeColors } from './make-colors.js'
+import { theme } from './theme.ts'
 
 // Shown once after an update, so it is clear which version is on screen.
-const VERSION = '1.2.0'
+const VERSION = '1.3.0'
 
 // Where the colors come from. The shape and the movement are the same in both.
 const COLORS = {
@@ -27,26 +27,6 @@ const QUIET = 300_000
 
 // The dark blue the sky rises from: shown until the shader starts, and alone where none runs or the aurora is off.
 const DUSK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="none"><rect width="16" height="10" fill="#060d16"/></svg>'
-
-// Dark mode only: an aurora has no daytime.
-const { theme } = makeColors({
-  label: 'Aurora Borealis',
-  only: 'dark',
-  roles: { accent: '#4fd1a5', danger: '#e0707a', success: '#5fcf8a', warning: '#d9a957', pro: '#a58cf0' },
-  dark: {
-    gray: {
-      anchors: {
-        'surface-0': '#060d16',
-        'surface-1': '#0a1520',
-        'surface-2': '#0d1a26',
-        'surface-3': '#101e2b',
-        'text-primary': '#d9e6e4',
-        'text-secondary': '#b2c3c3',
-        'text-muted': '#8ea3a6',
-      },
-    },
-  },
-})
 
 // Named for the version: when an older copy of the mod is loaded too, each draws its own.
 const LOOK_SCENE = `aurora-borealis-${VERSION.replaceAll('.', '-')}`
@@ -99,7 +79,7 @@ type Values = { storm: number; act: number; agents: number; meteor: number; seed
 const stageOf = (act: number): number => (act === ACTS.waiting ? 1 : act === ACTS.idle ? 0 : 2)
 
 const start = Math.floor(Math.random() * 1e9) // tells this start of the mod from the one before a reload
-let seed = start % 1024 // the shape of the sky
+const seed = start % 1024 // the shape of the sky; a sky that is already up keeps its own (shader/sky.ts, Texel 5)
 const agents = new Set<string>()
 let meteor = 0 // finished answers
 let sent: Values | undefined // what the shader was last given
@@ -169,12 +149,6 @@ export const register: Register = on => {
     colors = isColors(kept) ? kept : 'cycle'
     low = (await $.store.get('low')) === true
     await drift($)
-    try {
-      // The same sky when the session is resumed or the mod is loaded again.
-      seed = [...(await $.session.id())].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 1024, 7)
-    } catch (error) {
-      $.ui.log('aurora-borealis: ' + String(error), { to: 'debug' })
-    }
     try {
       const { context } = await $.session.usage()
       fill = await load($, context)
@@ -319,9 +293,11 @@ export const register: Register = on => {
     if (e.surface !== 'desktop' || e.plugin !== 'aurora-borealis' || !canWatch || colors === 'off') {
       return next(e)
     }
-    const { Box, Client } = $.ui.resolve(e)
+    const { Box } = $.ui.resolve(e)
+    // Written out in this one form: the plugin directory has to read which file it loads.
+    const watch = h("Client", { module: "./watch.tsx", key: 'watch', props: start, width: 0, height: 0 })
 
-    return <Box width={0} height={0}><Client key="watch" module="./watch.tsx" props={start} width={0} height={0} /></Box>
+    return <Box width={0} height={0}>{watch}</Box>
   })
 
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {

@@ -1,6 +1,6 @@
 # Aurora Borealis
 
-A living aurora behind your conversations in the Claude Code desktop app. The curtains fold and drift the way real ones do, no two sessions get the same sky, and the text stays easy to read.
+A living aurora behind your conversations in the Claude Code desktop app. The curtains fold and drift the way real ones do, a shooting star crosses the sky when an answer is finished, and the text stays easy to read.
 
 ![The colors of the aurora: green, blue, violet, red, teal and green again](docs/colors.jpg)
 
@@ -41,7 +41,7 @@ Type `/sky` and pick one:
 
 While you use another window, the color changes only when Claude starts to work, waits for you or is done.
 
-In both modes the sky also moves with the session: it is brighter and faster while Claude works, more curtains appear as the context fills or subagents run, and a meteor falls when an answer is finished.
+In both modes the sky also moves with the session: it is brighter and faster while Claude works, more curtains appear as the context fills or subagents run, and a shooting star crosses in front of the curtains when an answer is finished.
 
 ## If something looks off
 
@@ -53,12 +53,12 @@ Anything else: [open an issue](https://github.com/LeventAksakal/aurora-borealis/
 
 ## Privacy
 
-It reads how full the context is, what Claude is doing, whether the Claude window is in use and the session's id, which gives each session its own sky. It never reads your messages. It sends nothing and keeps only your `/sky` choice, on your computer.
+It reads how full the context is, what Claude is doing and whether the Claude window is in use. It never reads your messages and sends nothing. It keeps your `/sky` choice and the last version shown on your computer.
 
 ## How it works
 
-The curtains are a plasma simulation on your graphics card, with colors from the heights where oxygen and nitrogen really glow. [How the sky is made](docs/how-it-works.md) explains the method and [the physics](docs/aurora-physics.md) lists the sources. To change the sky, edit `shader/sky.ts` and run `node shader/build.mjs`.
+The curtains are a plasma simulation on your graphics card, with colors from the heights where oxygen and nitrogen really glow. [How the sky is made](docs/how-it-works.md) explains the method and [the physics](docs/aurora-physics.md) lists the sources. To change the sky, edit `shader/sky.ts` and run `node shader/build.mjs`, then `node check.mjs`.
 
 ## License
 
-[MIT](LICENSE). `hooks/make-colors.js` is Anthropic's palette helper for mods.
+[MIT](LICENSE). `theme/make-colors.js` is Anthropic's palette helper for mods.

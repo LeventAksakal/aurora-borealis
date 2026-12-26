@@ -1,6 +1,6 @@
 # How the sky is made
 
-`shader/sky.ts` holds the shader. `node shader/build.mjs` writes `hooks/sky.ts` and `hooks/sky-low.ts` (low power) from it, because the app takes a shader as one file with its sizes written out. Each frame runs its passes in order.
+`shader/sky.ts` holds the shader. `node shader/build.mjs` writes `plugin/hooks/sky.ts` and `sky-low.ts` (low power) from it, because the app takes a shader as one file with its sizes written out. `plugin/` is all that people install; `node check.mjs` tests it and applies the plugin directory's rules. Each frame runs its passes in order.
 
 1. **Plasma** (`stream`, `plume`). A 320 x 160 map of the plasma 110 km up, 1440 x 720 km. The arcs carry charge, the charge makes an electric potential, and the plasma drifts at right angles to it. That is what folds a real aurora into curls and forks.
 2. **Electron sheets** (`sheets`). Where electrons rain down, on a map of bearing against the logarithm of distance. Four arcs, each with rays, patches and a crisp lower edge. Four channels: green oxygen, red oxygen, violet and pink nitrogen.
@@ -22,7 +22,9 @@ Blind test: Claude Opus, a new reviewer for each sheet of four real frames and f
 
 ## Color and movement
 
-`hooks/register.tsx` sends eight numbers: how full the context is, what Claude is doing, subagents running, finished turns, a seed for each session, a color of the cycle, how slowly colors change, and whether to rest. Shape and movement never depend on where the color comes from.
+`plugin/hooks/register.tsx` sends eight numbers: how full the context is, what Claude is doing, subagents running, finished turns, a seed, a color of the cycle, how slowly colors change, and whether to rest. Shape and movement never depend on where the color comes from.
+
+When the person goes from one session to another the app keeps the sky and glides each number over to the new session's. Up to 1.2.0 the seed glided too, which swept the sky's clocks through hours in a second: it raced at some 160 times its pace, measured from frame to frame. Now a sky keeps the seed of its first frame. A count of finished turns that moves by more than one is another session as well, so no shooting star falls for it.
 
 - **Drifting.** Each color lasts 180 seconds and is two thirds of the way to the next after 45. The order (green, blue, violet, red, teal) was chosen so that every color in between is one a real aurora has. All sessions read the same clock, so they show the same color.
 - **Following Claude.** The colors change within seconds. Gold is kept for the one state that asks something of you.
@@ -56,7 +58,7 @@ Measured on 25 December 2026 with the app's own player (app 19.39161.7), in Chro
 
 So the sky rests in two ways, both by rules read from the app's code (19.39161.7, and the same in 20.3155.1):
 
-- **Nobody at the window.** The app pauses a backdrop 20 seconds after its window goes out of use, but every new value starts those 20 seconds again. Up to 1.1.1 a session at work sent one at each step, so its sky hardly ever paused. Now `hooks/watch.tsx`, a drawing of no size beside the prompt, reports whether the window is in use, and `register.tsx` holds the values back until it is. Waiting for the person always goes out, and when the colors follow Claude so do starting work and being done: the sky moves to that color and pauses again.
+- **Nobody at the window.** The app pauses a backdrop 20 seconds after its window goes out of use, but every new value starts those 20 seconds again. Up to 1.1.1 a session at work sent one at each step, so its sky hardly ever paused. Now `plugin/hooks/watch.tsx`, a drawing of no size beside the prompt, reports whether the window is in use, and `register.tsx` holds the values back until it is. Waiting for the person always goes out, and when the colors follow Claude so do starting work and being done: the sky moves to that color and pauses again.
 - **Nothing happens.** After 90 frames in which no pixel changes, the app draws 4 frames a second. So after five minutes without anything new the sky slows down and stands exactly still. Its own clock (`now` in `shader/sky.ts`) stops for that, and goes on from the same moment later. `shader/build.mjs` refuses a pass that reads the app's time instead.
 
 While Claude works in a window that is in use, the sky keeps moving at the full cost.
