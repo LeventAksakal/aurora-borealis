@@ -3,3 +3,4 @@ package-lock.json
 .claude-plugin/types/
 plugin/hooks/register.test.tsx
 target/
+plugin/tsconfig.json
