@@ -71,7 +71,7 @@ const steady = (p: vec2): vec4 => {
 // Texel 1: last act, seconds since a tool last started, last meteor count, its age.
 // Texels 2 and 3: storm, power, mood, breathe; agents, exposure, speed, red. Eased here, so
 // the sky turns over seconds however fast the session changes what it is doing.
-// Texel 4: which way the last shooting star goes.
+// Texel 4: where the last shooting star lights up and which way it goes.
 // Texel 5: the sky's own time, the seconds it has stood still, its pace (1 moving, 0 at a standstill), and its seed.
 // Texel 6: the last count of finished answers as the app hands it over.
 // Texels 7 and 8: where each shooting star lights up, how far its head has come, and how bright the head is.
@@ -80,8 +80,10 @@ const steady = (p: vec2): vec4 => {
 const SLOW = 1.5
 
 // Pace of the arcs, and of the rays along them, against measured ones: docs/aurora-physics.md.
-const FLOW = 1.6
-const SLIDE = 1.7
+// 1.3 times the pace up to 1.3.0, which looked slow. Chosen by eye.
+const HASTE = 1.3
+const FLOW = 1.6 * HASTE
+const SLIDE = 1.7 * HASTE
 
 // Seconds in which a color of the cycle covers two thirds of the way to the next.
 // Chosen: each lasts 180 s (register.tsx), so it settles just as the next one starts.
@@ -89,14 +91,10 @@ const DRIFT = 45
 const ease = (s: number): number => mix(s, DRIFT, v.glide)
 
 // Shooting stars, when an answer is finished: one, and two times in five a fainter one behind it on nearly the same line,
-// as in a shower. They burn 100 km up, the foot of the curtains, and are drawn in front of them.
-const FLIGHT = 0.7 // s from first light to last. Most real ones last 0.2 to 1 s.
-// It flies towards the middle of the window from the upper part of either side, 14 to 37 degrees down.
-const sideOf = (id: number): number => (hash(vec2(id, 7), 6.1) > 0.5 ? 1 : -1)
-const startOf = (id: number): vec2 => {
-  const x = 0.06 + 0.36 * hash(vec2(id, 3), 1.1)
-  return vec2(size * vec2(sideOf(id) > 0 ? x : 1 - x, 0.95 - 0.2 * hash(vec2(id, 9), 2.3)))
-}
+// as in a shower. They fly far behind the curtains, over the darkest piece of sky there is at that moment.
+// 0.22 of the diagonal is 39 degrees of sky: in one second that is a Leonid, 71 km/s, seen from 110 km.
+const FLIGHT = 1 // s from first light to last
+const REACH = 0.22
 const LATER = 0.45 // s the second one comes behind the first
 // Light along the path, 0 to 1: it brightens as the air thickens, flares, and is gone.
 const burn = (s: number): number => (0.12 + 0.88 * smoothstep(0, 0.72, s)) * smoothstep(1, 0.86, s) * (1 + 0.9 * exp(-(s - 0.8) * (s - 0.8) * 500))
@@ -141,7 +139,7 @@ const clock: Buffer = buffer({ size: [9, 1], float: 32, filter: 'nearest' }, p =
   if (p.cell.x > 6.5) {
     const second = p.cell.x > 7.5
     const s = (age - (second ? LATER : 0)) / FLIGHT
-    const from = vec2(startOf(id) + (second ? size * vec2(0.17, 0.02) : vec2(0)))
+    const from = vec2(clock.at(vec2(4, 0)).xy + (second ? size * vec2(0.17, 0.02) : vec2(0)))
     const is = s > 0 && s < 1 && (!second || hash(vec2(id, 11), 8.9) > 0.6)
     return vec4(from, clamp(s, 0, 1), is ? burn(s) * (second ? 0.55 : 1) : 0)
   }
@@ -152,8 +150,29 @@ const clock: Buffer = buffer({ size: [9, 1], float: 32, filter: 'nearest' }, p =
     return vec4(moment, lost, run, seed)
   }
   if (p.cell.x > 3.5) {
-    const slope = -0.25 - 0.5 * hash(vec2(id, 5), 4.7)
-    return vec4(vec2(sideOf(id), slope) / sqrt(1 + slope * slope), 0, 0)
+    if (!fall) {
+      return clock.at(vec2(4, 0))
+    }
+    // Ten ways across the sky, 14 to 37 degrees down, and the one with the least aurora along it.
+    let best = vec4(0, 0, 1, 0)
+    let least = 99
+    for (let i = 0; i < 10; i++) {
+      const n = vec2(id, i)
+      const slope = -0.25 - 0.5 * hash(n, 4.7)
+      const way = vec2(vec2(hash(n, 6.1) > 0.5 ? 1 : -1, slope) / sqrt(1 + slope * slope))
+      const from = vec2(size * vec2(0.08 + 0.84 * hash(n, 1.1), 0.97 - 0.45 * hash(n, 2.3)))
+      const to = vec2((from + way * REACH * length(size)) / size)
+      // Out of the picture counts as the brightest curtain.
+      let light = to.x < 0.03 || to.x > 0.97 ? 9 : 0
+      for (let j = 0; j < 4; j++) {
+        light += dot(beam.sample(vec2(mix(from / size, to, j / 3)), $HAZE + 5).rgb, vec3(0.3, 0.5, 0.2))
+      }
+      if (light < least) {
+        least = light
+        best = vec4(from, way)
+      }
+    }
+    return best
   }
   if (p.cell.x > 1.5) {
     // The camera meters the scene: a storm is exposed for, as a photographer would.
@@ -264,7 +283,7 @@ const plume: Buffer = buffer({ size: [320, 160], float: 16, filter: 'linear' }, 
   const extra = clock.at(vec2(3, 0)).x
   const km = vec2(LOW + p.uv * BOX)
   const h = vec2(1 / 192, 1 / 96)
-  const s = min(dt, 0.05) * (0.4 + 1.3 * clock.at(vec2(3, 0)).z) * pace()
+  const s = min(dt, 0.05) * HASTE * (0.4 + 1.3 * clock.at(vec2(3, 0)).z) * pace()
   // E x B drift is the curl of the potential.
   // Read over 30 km. Read over 15, the shortest folds grew fastest and rolled each arc into a row
   // of even curls 25 km apart, which from below is a comb. Those over 60 km, the forks, stay.
@@ -616,35 +635,57 @@ const sway = (uv: vec2): vec2 => {
 const beam = buffer({ scale: $FINE, float: 16, filter: 'mipmap' }, p => vec4(light(aim(sway(p.uv))), 1))
 
 // ---- Stars -----------------------------------------------------------------
-// Three depths of jittered cells. Counts climb as 10^(0.5 x magnitude), so most
-// are faint; color runs from orange giants to blue-white. The Milky Way crosses
-// at a slant. Drawn once: rgb is starlight, a is the star's twinkle phase.
+// The brightest are the real ones, from NASA's copy of the Bright Star Catalogue: place, brightness and temperature. The
+// thousands of faint ones are scattered, with the catalog's spread of temperatures, and 3.2 times as many for each
+// magnitude fainter, as counted in the real sky. shader/build.mjs has the sources. Drawn once: rgb is starlight, a is
+// the star's twinkle phase.
 
-const starsIn = (pt: vec2, cell: number, odds: number, top: number, seed: number): vec4 => {
+// Place in half heights of the picture, light against a star of magnitude 0, share of all stars that are cooler.
+const STARS = table($STARS)
+const HEATS = table($HEATS)
+const hueOf = (share: number): vec3 => {
+  const i = clamp(share * 8 - 0.5, 0, 7)
+  return vec3(mix(HEATS.at(floor(i)), HEATS.at(floor(i) + 1), fract(i)))
+}
+
+const starsIn = (pt: vec2, cell: number, odds: number, low: number, seed: number): vec4 => {
   const c = vec2(floor(pt / cell))
   const at = vec2((c + 0.12 + 0.76 * vec2(hash(c, seed), hash(c, seed + 5.3))) * cell)
   const off = vec2(pt - at)
-  const flux = top * pow(max(hash(c, seed + 9.1), 0.02), 7) + top * 0.012
-  const d2 = dot(off, off)
-  const heat = hash(c, seed + 13.7)
-  const tint = vec3(heat < 0.25 ? mix(vec3(1, 0.62, 0.36), vec3(1, 0.86, 0.68), heat * 4) : mix(vec3(1, 0.95, 0.9), vec3(0.62, 0.76, 1), (heat - 0.25) / 0.75))
-  const spot = exp(-d2 * 2.6) + 0.02 * exp(-d2 * 0.12) * step(0.5, flux)
-  return vec4(tint * flux * spot * step(1 - odds, hash(c, seed + 21.9)), hash(c, seed + 3.3) * step(0.02, spot * flux))
+  const flux = low * pow(max(hash(c, seed + 9.1), 0.01), -0.79)
+  const spot = exp(-dot(off, off) * 2.6)
+  return vec4(hueOf(hash(c, seed + 13.7)) * flux * spot * step(1 - odds, hash(c, seed + 21.9)), hash(c, seed + 3.3) * step(0.02, spot * flux))
 }
 
 const cloud = (p: vec2): number => noise(p).x * 0.5 + noise(vec2(p * 2.1 + 17)).y * 0.27 + noise(vec2(p * 4.3 + 5)).z * 0.15 + noise(vec2(p * 9.1 + 41)).w * 0.08
 
-const stars = buffer({  filter: 'linear', once: true }, p => {
+const stars = buffer({ filter: 'linear', once: true }, p => {
+  const ray = lookUp(p.uv)
+  // Sine of the height above the plane of the Milky Way.
+  const high = dot(ray, $POLE) / length(ray)
   const q = vec2(p.point / max(size.y, 1))
-  const lane = (q.x * 0.52 - q.y * 0.85 - 0.12) / 0.2 + (cloud(vec2(q * 3)) - 0.5) * 0.9
+  const lane = high / 0.17 + (cloud(vec2(q * 3)) - 0.5) * 0.9
   const band = exp(-lane * lane)
   const dust = smoothstep(0.42, 0.62, cloud(vec2(q * 5.5 + 3)))
   const milk = band * (0.35 + 0.9 * cloud(vec2(q * 8 + 9))) * (1 - 0.75 * dust * exp(-lane * lane * 6))
-  const a = starsIn(p.point, 7, 0.06 + 0.3 * band, 0.2, 11)
-  const b = starsIn(p.point, 27, 0.3, 1.1, 37)
-  const c = starsIn(p.point, 130, 0.5, 9, 71)
+  const a = starsIn(p.point, 7, 0.05 + 0.25 * band, 0.012, 11)
+  const b = starsIn(p.point, 27, 0.3, 0.05, 37)
+  let sum = vec3(a.rgb + b.rgb + vec3(0.6, 0.68, 0.95) * milk * 0.016)
+  let phase = max(a.a, b.a)
+  const here = vec2(p.point - size / 2)
+  for (let i = 0; i < STARS.length; i++) {
+    const s = STARS.at(i)
+    const off = vec2(here - s.xy * 500 * unit())
+    const d2 = dot(off, off)
+    if (d2 < 900) {
+      // Film: a brighter star is a wider spot, with a faint glow from the lens around it.
+      const lit = 5.5 * pow(s.z, 0.75)
+      sum = vec3(sum + hueOf(s.w) * lit * (exp(-d2 * 1.7 / (1 + 1.4 * sqrt(s.z))) + 0.03 * exp(-d2 / (6 + 40 * s.z))))
+      phase = d2 < 9 ? fract(i * 0.618) : phase
+    }
+  }
   // Kept as a root, so 8 bits hold both the faintest and the brightest.
-  return vec4(sqrt((vec3(a.rgb + b.rgb + c.rgb) + vec3(0.6, 0.68, 0.95) * milk * 0.016) / 9), max(max(a.a, b.a), c.a))
+  return vec4(sqrt(sum / 9), phase)
 })
 
 // ---- The picture -----------------------------------------------------------
@@ -668,11 +709,11 @@ const trail = buffer({ size: [256, 2], float: 16, filter: 'linear' }, p => {
 })
 
 const meteor = (pt: vec2): vec3 => {
-  const way = clock.at(vec2(4, 0)).xy
+  const way = clock.at(vec2(4, 0)).zw
   let sum = vec3(0)
-  for (let i = 0; i < $FALLS; i++) {
+  for (let i = 0; i < 2; i++) {
     const head = clock.at(vec2(7 + i, 0))
-    const far = (0.42 - 0.17 * i) * length(size)
+    const far = (1 - 0.4 * i) * REACH * length(size)
     const off = vec2(pt - head.xy)
     const along = dot(off, way)
     const side = off.x * way.y - off.y * way.x
@@ -724,12 +765,11 @@ const view = picture(p => {
   const sky = film.sample(p.uv)
   const st = stars.sample(p.uv)
   const twinkle = 1 + 0.22 * sin(now() * (0.7 + 1.9 * fract(st.a * 7.3)) + 6.283 * st.a)
-  const s = vec3(st.rgb * st.rgb * 5.4 * twinkle * sky.a)
+  const falling = clock.at(vec2(1, 0)).w < 4 ? meteor(p.point) : vec3(0)
+  const s = vec3((st.rgb * st.rgb * 5.4 * twinkle + falling * 3) * sky.a)
   // Starlight is added as the film would show it, in squares, which are close to light.
   const out = vec3(sqrt(sky.rgb * sky.rgb + s * (1.6 * s + 0.2) / (s * (1.6 * s + 0.9) + 0.25)))
-  // In front of everything, so it takes the place of the light behind it: added to a bright curtain it would vanish.
-  const front = clock.at(vec2(1, 0)).w < 4 ? vec3(1 - (1 - out) * (1 - meteor(p.point))) : out
-  return vec4(mix(DARK, front + (hash(p.pixel, 3.1) - 0.5) / 160, smoothstep(0.5, 2.1, time)), 1)
+  return vec4(mix(DARK, out + (hash(p.pixel, 3.1) - 0.5) / 160, smoothstep(0.5, 2.1, time)), 1)
 })
 
 export default shader({ fps: 30, passes: [grain, clock, course, breeze, stream, plume, sheets, level, curtain, beam, film, stars, trail, view] })

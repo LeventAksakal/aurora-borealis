@@ -1,8 +1,8 @@
 # Aurora Borealis
 
-A living aurora behind your conversations in the Claude Code desktop app. The curtains fold and drift the way real ones do, a shooting star crosses the sky when an answer is finished, and the text stays easy to read.
+A living aurora behind your conversations in the Claude Code desktop app. The curtains fold and drift the way real ones do, the stars behind them are the real ones, a shooting star falls when an answer is finished, and the text stays easy to read.
 
-Type `/sky` to choose: colors that drift every few minutes, colors that follow what Claude is doing, low power, or no aurora. The sky rests to save power while you use another window.
+Type `/sky` to choose: colors that drift every few minutes, colors that follow what Claude is doing, or no aurora. The sky rests to save power while you use another window.
 
 ## Privacy
 

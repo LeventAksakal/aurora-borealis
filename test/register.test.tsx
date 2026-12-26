@@ -5,7 +5,7 @@ const BACKDROP = {
   plugin: 'aurora-borealis',
   component: 'Backdrop',
   surface: 'desktop',
-  props: { plugin: 'aurora-borealis', scene: 'aurora-borealis-1-3-0', glass: false },
+  props: { plugin: 'aurora-borealis', scene: 'aurora-borealis-1-4-0', glass: false },
 } as const
 
 // On a computer at full load these took 12 s, against under 1 s on a free one.
@@ -19,7 +19,7 @@ test('the sky follows the context window, the turn and the subagents', BUSY, asy
   const breakdown = { autoCompactThreshold: 400_000 } as SessionContextBreakdown
   const context = { window: 1_000_000, tokens: 160_000, percent: 16, breakdown }
   on('session.usage', () => ({ value: { startedAt: 0, context, rateLimits: [] } }))
-  const store = new Map<string, unknown>([['version', '1.3.0'], ['colors', 'follow']])
+  const store = new Map<string, unknown>([['version', '1.4.0'], ['colors', 'follow']])
   mock.clock(on)
   on('store.get', (_, e) => ({ value: store.get(e.key) }))
   on('store.set', (_, e) => ({ value: void store.set(e.key, e.value) }))
@@ -122,16 +122,14 @@ test('the colors drift on their own, and /sky asks one question and keeps the an
   expect(offered[0]).toContain('(now)')
   expect(await sky()).toEqual({ file: 'hooks/sky.ts', tone: 6, glide: 0 })
   expect(store.get('colors')).toBe('follow')
-  await choose(2)
-  expect(await sky()).toEqual({ file: 'hooks/sky-low.ts', tone: 6, glide: 0 })
   await choose(-1)
-  expect(store.get('low')).toBe(true)
-  await choose(3)
+  expect(store.get('colors')).toBe('follow')
+  await choose(2)
   expect(await sky()).toBeUndefined()
 
   // Back to the cycle: the answer shows at once, and the next change is slow again.
   await choose(0)
-  expect(await sky()).toEqual({ file: 'hooks/sky-low.ts', tone: 3, glide: 0 })
+  expect(await sky()).toEqual({ file: 'hooks/sky.ts', tone: 3, glide: 0 })
   await clock.advance(180_000)
   expect(await sky()).toMatchObject({ tone: 4, glide: 1 })
 })
@@ -146,7 +144,7 @@ const WATCH = {
 for (const colors of ['cycle', 'follow'] as const) {
   test(`with nobody at the window the sky stands still and hears only what matters: ${colors}`, BUSY, async ($, on) => {
     const context = { window: 200_000, tokens: 0, percent: 0, breakdown: { autoCompactThreshold: 180_000 } as SessionContextBreakdown }
-    const store = new Map<string, unknown>([['version', '1.3.0'], ['colors', colors]])
+    const store = new Map<string, unknown>([['version', '1.4.0'], ['colors', colors]])
     let asked = 0 // drawings the mod asked the app for
     const clock = mock.clock(on, { now: 180_000 * 10 })
     on('session.usage', () => ({ value: { startedAt: 0, context, rateLimits: [] } }))
@@ -212,7 +210,7 @@ test('the sky stands still when nothing happens, and never while Claude works', 
   const context = { window: 200_000, tokens: 0, percent: 0, breakdown: { autoCompactThreshold: 180_000 } as SessionContextBreakdown }
   const clock = mock.clock(on, { now: 180_000 * 10 + 100_000 })
   on('session.usage', () => ({ value: { startedAt: 0, context, rateLimits: [] } }))
-  on('store.get', (_, e) => ({ value: e.key === 'version' ? '1.3.0' : undefined }))
+  on('store.get', (_, e) => ({ value: e.key === 'version' ? '1.4.0' : undefined }))
   on('command.register', () => ({ value: { command: 'sky' } }))
   on('theme.set', () => ({ value: { isDrawn: true, requestId: 'theme' } }))
   on('ui.invalidate', () => ({ value: undefined }))
@@ -252,7 +250,7 @@ test('a session whose usage cannot be read still gets its sky and /sky', BUSY, a
   mock.clock(on)
   let commands = 0
   on('session.usage', () => { throw new Error('no usage') })
-  on('store.get', (_, e) => ({ value: e.key === 'version' ? '1.3.0' : undefined }))
+  on('store.get', (_, e) => ({ value: e.key === 'version' ? '1.4.0' : undefined }))
   on('command.register', () => ({ value: (commands++, { command: 'sky' }) }))
   on('theme.set', () => ({ value: { isDrawn: true, requestId: 'theme' } }))
   on('ui.invalidate', () => ({ value: undefined }))

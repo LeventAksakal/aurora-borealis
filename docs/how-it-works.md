@@ -1,11 +1,12 @@
 # How the sky is made
 
-`shader/sky.ts` holds the shader. `node shader/build.mjs` writes `plugin/hooks/sky.ts` and `sky-low.ts` (low power) from it, because the app takes a shader as one file with its sizes written out. `plugin/` is all that people install; `node check.mjs` tests it and applies the plugin directory's rules. Each frame runs its passes in order.
+`shader/sky.ts` holds the shader. `node shader/build.mjs` writes `plugin/hooks/sky.ts` from it, because the app takes a shader as one file with its sizes written out. `plugin/` is all that people install; `node check.mjs` tests it and applies the plugin directory's rules. Each frame runs its passes in order.
 
 1. **Plasma** (`stream`, `plume`). A 320 x 160 map of the plasma 110 km up, 1440 x 720 km. The arcs carry charge, the charge makes an electric potential, and the plasma drifts at right angles to it. That is what folds a real aurora into curls and forks.
 2. **Electron sheets** (`sheets`). Where electrons rain down, on a map of bearing against the logarithm of distance. Four arcs, each with rays, patches and a crisp lower edge. Four channels: green oxygen, red oxygen, violet and pink nitrogen.
 3. **Height without ray marching** (`curtain`). Seen along the Earth's magnetic field, every line of sight is a straight line out from under the camera, so on this map the sum through the air is a sum down one column. Emission that rises and falls exponentially with the logarithm of height is then summed in 5 passes of 8 reads, where marching needs hundreds of reads for each pixel. The heights come from `docs/physics`.
 4. **Camera** (`light`, `view`). A 14 mm lens tilted 57 degrees up. The four emissions are colored, metered as a camera meters, and put through a film curve (`film`) over a star field. A slow, wide swell bends the picture first (`sway`), as curtains sway.
+5. **Stars** (`stars`, `trail`). The 64 brightest are real, from NASA's copy of the Bright Star Catalogue (HEASARC, table bsc5p, read 26 December 2026): place, brightness, and color from temperature by Planck's law. The view is south from Poker Flat, Alaska, at 5 h 40 min sidereal time. `shader/build.mjs` works them out and names the formulas; `node shader/stars.mjs` fetches the catalog again. The thousands of faint stars are scattered by chance, with the catalog's spread of temperatures and the real growth in number with faintness. A shooting star tries ten ways across the sky, takes the one with the least aurora along it, and is dimmed by curtains as the stars are.
 
 ## What makes it look real
 
@@ -40,7 +41,7 @@ Read from the app's own drawing code on 24 December 2026:
 
 The sky is the same in every window. Over six sizes from 700 x 480 to 3440 x 1400, average brightness is 50 to 53 of 255, and 60 in a tall window, which has more aurora in it.
 
-What it costs, drawn flat out in a 2560 x 1392 window on an integrated Radeon: 3.0 ms a frame, against 4.7 in 1.0.2 and 4.3 in 1.0.1. Low power takes 1.1. The saving comes from skipping the dark half of the map and the arcs that are not lit, from a film curve worked out at the size of the light instead of every pixel, and from a smaller map. At the 30 frames a second the app draws, the card slows its clock and the app's own meter reads 5.3 to 6.0 ms. By the app's own estimate low power also runs on weak graphics cards. Until the shader starts, and where none runs, the background is the plain dark that the sky then rises from.
+What it costs, drawn flat out in a 2560 x 1392 window on an integrated Radeon: 3.0 ms a frame, against 4.7 in 1.0.2 and 4.3 in 1.0.1. Measured again at 1600 x 900, 1.4.0 takes 2.7 to 3.0 ms and 1.3.0 2.7. The saving comes from skipping the dark half of the map and the arcs that are not lit, from a film curve worked out at the size of the light instead of every pixel, and from a smaller map. At the 30 frames a second the app draws, the card slows its clock and the app's own meter reads 5.3 to 6.0 ms. By the app's own estimate it needs a fast card. The low power mode for weak ones went in 1.4.0: it spared the graphics card but no processor time, which is most of what the sky costs, and resting (below) saves both. Until the shader starts, and where none runs, the background is the plain dark that the sky then rises from.
 
 ## At rest
 
@@ -51,7 +52,6 @@ Measured on 25 December 2026 with the app's own player (app 19.39161.7), in Chro
 | What is drawn | Frames a second | Page | Graphics process | Together |
 | --- | --- | --- | --- | --- |
 | The sky in 1.1.1 | 29 | 28% | 19% | 47% |
-| Low power in 1.1.1 | 28 | 29% | 19% | 48% |
 | One plain moving gradient, no simulation | 29 | 30% | 17% | 47% |
 | The sky at rest | 3 | 3% | 2% | 5% |
 | Paused by the app | 0 | 0% | 0% | 0% |

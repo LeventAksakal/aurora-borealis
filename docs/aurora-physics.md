@@ -21,6 +21,8 @@ From memory and not checked against a source: the US Standard Atmosphere 1976 de
 
 ## Speed against real auroras
 
+Since 1.4.0 all movement is 1.3 times faster than in this table (`HASTE` in `shader/sky.ts`).
+
 The pace (`FLOW`, `SLIDE`) was set by eye, in pixels a second. In kilometres, worked out from the shader's own formulas on 23 December 2026:
 
 | Movement | Here | Measured in nature |

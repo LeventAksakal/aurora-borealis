@@ -3,7 +3,7 @@ import type { EngineInterface, Register, ThemeSetArgs, Timer } from 'claude-code
 import { theme } from './theme.ts'
 
 // Shown once after an update, so it is clear which version is on screen.
-const VERSION = '1.3.0'
+const VERSION = '1.4.0'
 
 // Where the colors come from. The shape and the movement are the same in both.
 const COLORS = {
@@ -44,7 +44,6 @@ const LOOK: ThemeSetArgs = {
 const ACTS = { idle: 0, waiting: 1, requesting: 2, thinking: 3, responding: 4, 'tool-input': 5, 'tool-use': 5 } as const
 
 let colors: Colors = 'cycle'
-let low = false // less work for the graphics card
 let tone: number = CYCLE[0]
 let glide = 1 // 0 right after a choice, so its answer shows at once
 let doing: keyof typeof ACTS = 'idle'
@@ -104,7 +103,7 @@ function valuesNow(): Values {
 // Asks for a new drawing only when it would differ: each one is a round trip to the app.
 function show($: EngineInterface): void {
   const values = valuesNow()
-  const next = colors === 'off' ? 'off' : JSON.stringify([low, values])
+  const next = colors === 'off' ? 'off' : JSON.stringify(values)
   if (next !== drawn) {
     drawn = next
     sent = values
@@ -147,7 +146,6 @@ export const register: Register = on => {
     }
     const kept = await $.store.get('colors')
     colors = isColors(kept) ? kept : 'cycle'
-    low = (await $.store.get('low')) === true
     await drift($)
     try {
       const { context } = await $.session.usage()
@@ -158,7 +156,7 @@ export const register: Register = on => {
     sent = undefined // drawn before the choices above were read
     stir($)
     try {
-      await $.command.register({ name: 'sky', immediate: true, description: 'Aurora: choose its colors, save power or turn it off' })
+      await $.command.register({ name: 'sky', immediate: true, description: 'Aurora: choose its colors or turn it off' })
     } catch (error) {
       $.ui.log('aurora-borealis: ' + String(error), { to: 'debug' }) // another mod has /sky: the aurora shows all the same
     }
@@ -173,20 +171,15 @@ export const register: Register = on => {
   // No answer has any text, so nothing is written in the chat.
   on('command.run', { command: 'sky' }, async $ => {
     const label = (k: Colors) => (k === colors ? `${COLORS[k]} (now)` : COLORS[k])
-    const power = low ? 'Low power: turn it off' : 'Low power: turn it on'
     let said: string
     try {
-      said = await $.ui.ask('How should the aurora behave?', { options: [label('cycle'), label('follow'), power, label('off')], header: 'Aurora' })
+      said = await $.ui.ask('How should the aurora behave?', { options: [label('cycle'), label('follow'), label('off')], header: 'Aurora' })
     } catch {
       return {} // closed without an answer
     }
     // Sessions already open take the answer when they next start.
     const picked = (Object.keys(COLORS) as Colors[]).find(k => label(k) === said)
-    if (said === power) {
-      low = !low
-      stir($)
-      await $.store.set('low', low)
-    } else if (picked !== undefined) {
+    if (picked !== undefined) {
       colors = picked
       glide = 0
       stir($)
@@ -312,6 +305,6 @@ export const register: Register = on => {
     const values = (sent ??= valuesNow())
 
     // A shader's file has to be written out in its element.
-    return low ? <Shader module="./sky-low.ts" values={values}><Svg source={DUSK} alt={alt} /></Shader> : <Shader module="./sky.ts" values={values}><Svg source={DUSK} alt={alt} /></Shader>
+    return <Shader module="./sky.ts" values={values}><Svg source={DUSK} alt={alt} /></Shader>
   })
 }
