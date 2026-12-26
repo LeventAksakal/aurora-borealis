@@ -2,7 +2,7 @@
   "name": "aurora-borealis",
   "displayName": "Aurora Borealis",
   "version": "1.4.0",
-  "description": "A living aurora behind your conversations. Its colors drift every few minutes, or follow what Claude is doing.",
+  "description": "Real stars and living aurora curtains behind your conversations in the Claude Code desktop app. The colors drift every few minutes, or follow what Claude is doing.",
   "author": {
     "name": "Levent Aksakal",
     "url": "https://github.com/LeventAksakal"
@@ -13,8 +13,13 @@
   "keywords": [
     "theme",
     "aurora",
+    "northern-lights",
     "backdrop",
+    "night-sky",
+    "stars",
+    "shooting-stars",
     "dark",
-    "ambient"
+    "ambient",
+    "mod"
   ]
 }
