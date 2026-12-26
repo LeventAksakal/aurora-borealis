@@ -56,7 +56,7 @@ Measured on 25 December 2026 with the app's own player (app 19.39161.7), in Chro
 
 So the sky rests in two ways, both by rules read from the app's code (19.39161.7, and the same in 20.3155.1):
 
-- **Nobody at the window.** The app pauses a backdrop 20 seconds after its window goes out of use, but every new value starts those 20 seconds again. Up to 1.1.1 a session at work sent one at each step, so its sky hardly ever paused. Now `hooks/watch.tsx`, a drawing of no size beside the prompt, reports whether the window is in use, and `register.tsx` holds the values back until it is. When the colors follow Claude, one change still goes out each time Claude starts to work, waits or is done, and the sky then moves to that color and pauses again.
+- **Nobody at the window.** The app pauses a backdrop 20 seconds after its window goes out of use, but every new value starts those 20 seconds again. Up to 1.1.1 a session at work sent one at each step, so its sky hardly ever paused. Now `hooks/watch.tsx`, a drawing of no size beside the prompt, reports whether the window is in use, and `register.tsx` holds the values back until it is. Waiting for the person always goes out, and when the colors follow Claude so do starting work and being done: the sky moves to that color and pauses again.
 - **Nothing happens.** After 90 frames in which no pixel changes, the app draws 4 frames a second. So after five minutes without anything new the sky slows down and stands exactly still. Its own clock (`now` in `shader/sky.ts`) stops for that, and goes on from the same moment later. `shader/build.mjs` refuses a pass that reads the app's time instead.
 
 While Claude works in a window that is in use, the sky keeps moving at the full cost.

@@ -48,6 +48,7 @@ test('the sky follows the context window, the turn and the subagents', BUSY, asy
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   expect(await sky()).toMatchObject({ storm: 0.4, act: 0, agents: 0, meteor: 0 })
 
+  await $.session.state({ status: 'busy' })
   for (const [mode, act] of [['requesting', 2], ['thinking', 3], ['tool-use', 5], ['requesting', 5], ['responding', 4]] as const) {
     const row = await $.ui.mount(spinner(mode))
     await row.unmount()
@@ -58,6 +59,10 @@ test('the sky follows the context window, the turn and the subagents', BUSY, asy
   expect(await sky()).toMatchObject({ storm: 0.62 })
 
   await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  expect(await sky()).toMatchObject({ act: 1 })
+  // The progress row of the step before, drawn once more, does not undo it.
+  const left = await $.ui.mount(spinner('tool-use'))
+  await left.unmount()
   expect(await sky()).toMatchObject({ act: 1 })
 
   // A subagent that was stopped never completes its turn: its curtain goes once the session is idle.
@@ -166,6 +171,7 @@ for (const colors of ['cycle', 'follow'] as const) {
       return shader?.props.values as Record<string, number>
     }
     const work = async (tokens: number) => {
+      await $.session.state({ status: 'busy' })
       for (const mode of ['thinking', 'tool-use', 'responding', 'thinking'] as const) {
         const row = await $.ui.mount(spinner(mode))
         await row.unmount()
@@ -188,8 +194,12 @@ for (const colors of ['cycle', 'follow'] as const) {
 
     asked = 0
     await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
-    expect(asked).toBe(colors === 'follow' ? 1 : 0)
-    expect(await sky()).toMatchObject(colors === 'follow' ? { act: 1, tone: 6, rest: 1 } : { act: 0, tone: 1, rest: 1 })
+    // The watch is gone while Claude asks, so this is told in full: the person may be back already.
+    expect(asked).toBe(1)
+    expect(await sky()).toMatchObject({ act: 1, tone: colors === 'follow' ? 6 : 3, rest: 0 })
+    await $.session.state({ status: 'busy' })
+    expect(await sky()).toMatchObject({ rest: 1 })
+    await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
 
     // Back at the window: all that was held back shows.
     await watch.setWindowFocused(true)
@@ -200,24 +210,30 @@ for (const colors of ['cycle', 'follow'] as const) {
 
 test('the sky stands still when nothing happens, and never while Claude works', BUSY, async ($, on) => {
   const context = { window: 200_000, tokens: 0, percent: 0, breakdown: { autoCompactThreshold: 180_000 } as SessionContextBreakdown }
-  const clock = mock.clock(on, { now: 180_000 * 10 })
+  const clock = mock.clock(on, { now: 180_000 * 10 + 100_000 })
   on('session.usage', () => ({ value: { startedAt: 0, context, rateLimits: [] } }))
+  on('session.id', () => ({ value: 'a-session' }))
   on('store.get', (_, e) => ({ value: e.key === 'version' ? '1.2.0' : undefined }))
   on('command.register', () => ({ value: { command: 'sky' } }))
   on('theme.set', () => ({ value: { isDrawn: true, requestId: 'theme' } }))
   on('ui.invalidate', () => ({ value: undefined }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.state', (_, e) => ({ status: e.status }))
-  const rest = async () => {
+  const values = async () => {
     const ui = await $.ui.mount(BACKDROP)
     const shader = await ui.find({ type: 'Shader' })
     await ui.unmount()
 
-    return (shader?.props.values as Record<string, number>).rest
+    return shader?.props.values as Record<string, number>
   }
+  const rest = async () => (await values()).rest
 
+  // Started 100 s into a color: it still changes when the others do.
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await clock.advance(299_000)
+  expect(await values()).toMatchObject({ tone: 1, seed: [...'a-session'].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 1024, 7) })
+  await clock.advance(81_000)
+  expect(await values()).toMatchObject({ tone: 3 })
+  await clock.advance(218_000)
   expect(await rest()).toBe(0)
   await clock.advance(2_000)
   expect(await rest()).toBe(1)

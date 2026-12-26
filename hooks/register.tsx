@@ -98,7 +98,8 @@ type Values = { storm: number; act: number; agents: number; meteor: number; seed
 // What the person has to know from across the room: Claude waits for them, is done, or is at work.
 const stageOf = (act: number): number => (act === ACTS.waiting ? 1 : act === ACTS.idle ? 0 : 2)
 
-const seed = Math.floor(Math.random() * 1024)
+const start = Math.floor(Math.random() * 1e9) // tells this start of the mod from the one before a reload
+let seed = start % 1024 // the shape of the sky
 const agents = new Set<string>()
 let meteor = 0 // finished answers
 let sent: Values | undefined // what the shader was last given
@@ -111,7 +112,8 @@ let canWatch = true // false once watch.tsx failed
 // one change worth a look from across the room, and the sky comes to a standstill.
 function valuesNow(): Values {
   const live = { storm: fill, act: ACTS[doing], agents: Math.min(agents.size, 4), meteor, seed, tone: toneNow(), glide: colors === 'cycle' ? glide : 0, rest: 0 }
-  if (isWatched && !isQuiet) {
+  // While Claude waits the prompt has no room for watch.tsx, so nothing would tell that the person came back.
+  if ((isWatched || doing === 'waiting') && !isQuiet) {
     return live
   }
   const isNews = colors === 'follow' && sent !== undefined && stageOf(sent.act) !== stageOf(live.act)
@@ -135,7 +137,7 @@ function stir($: EngineInterface): void {
   isQuiet = false
   quiet?.cancel()
   quiet = undefined
-  if (doing === 'idle' || doing === 'waiting') {
+  if (agents.size === 0 && (doing === 'idle' || doing === 'waiting')) {
     quiet = $.clock.after(QUIET, () => {
       isQuiet = true
       show($)
@@ -144,34 +146,47 @@ function stir($: EngineInterface): void {
   show($)
 }
 
+// At each full step of the clock, not counted from the start of the session: all sessions change color together.
+async function drift($: EngineInterface): Promise<void> {
+  const now = await $.clock.now()
+  tone = toneAt(now)
+  $.clock.after(EACH - (now % EACH), async () => {
+    glide = 1
+    await drift($)
+    show($)
+  })
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     try {
       await $.theme.set(LOOK)
     } catch (error) {
-      $.ui.log('aurora-borealis: ' + String(error))
+      $.ui.log('aurora-borealis: ' + String(error), { to: 'debug' })
       await $.theme.set({ colors: LOOK.colors, backdrop: LOOK.backdrop, overrideColorScheme: 'dark' })
     }
     const kept = await $.store.get('colors')
     colors = isColors(kept) ? kept : 'cycle'
     low = (await $.store.get('low')) === true
-    tone = toneAt(await $.clock.now())
-    $.clock.every(EACH, async () => {
-      tone = toneAt(await $.clock.now())
-      glide = 1
-      show($)
-    })
+    await drift($)
+    try {
+      // The same sky when the session is resumed or the mod is loaded again.
+      seed = [...(await $.session.id())].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 1024, 7)
+    } catch (error) {
+      $.ui.log('aurora-borealis: ' + String(error), { to: 'debug' })
+    }
     try {
       const { context } = await $.session.usage()
       fill = await load($, context)
     } catch (error) {
-      $.ui.log('aurora-borealis: ' + String(error)) // the sky starts as for an empty context
+      $.ui.log('aurora-borealis: ' + String(error), { to: 'debug' }) // the sky starts as for an empty context
     }
+    sent = undefined // drawn before the choices above were read
     stir($)
     try {
       await $.command.register({ name: 'sky', immediate: true, description: 'Aurora: choose its colors, save power or turn it off' })
     } catch (error) {
-      $.ui.log('aurora-borealis: ' + String(error)) // another mod has /sky: the aurora shows all the same
+      $.ui.log('aurora-borealis: ' + String(error), { to: 'debug' }) // another mod has /sky: the aurora shows all the same
     }
     if ((await $.store.get('version')) !== VERSION) {
       await $.store.set('version', VERSION)
@@ -216,7 +231,7 @@ export const register: Register = on => {
         show($)
       }
     } catch (error) {
-      $.ui.log('aurora-borealis: ' + String(error)) // the sky keeps the last figure
+      $.ui.log('aurora-borealis: ' + String(error), { to: 'debug' }) // the sky keeps the last figure
     }
 
     return next(e)
@@ -239,10 +254,11 @@ export const register: Register = on => {
 
   // The app's own progress row says which part of the turn is running. Asking the
   // model again between two steps lasts a moment, so the sky keeps its look through it.
+  // Outside a turn the row is a leftover: drawn once more, it must not undo waiting or idle.
   on('ui.render', { component: 'Spinner' }, ($, e, next) => {
     const { mode } = e.props
-    const passing = mode === 'requesting' && doing !== 'idle' && doing !== 'waiting'
-    if (e.surface === 'desktop' && mode !== doing && !passing) {
+    const isWorking = doing !== 'idle' && doing !== 'waiting'
+    if (e.surface === 'desktop' && isWorking && mode !== doing && mode !== 'requesting') {
       doing = mode
       stir($)
     }
@@ -253,6 +269,9 @@ export const register: Register = on => {
   on('turn.start', ($, e, next) => {
     if (e.agentId !== undefined) {
       agents.add(e.agentId)
+      stir($)
+    } else if (doing === 'idle' || doing === 'waiting') {
+      doing = 'requesting'
       stir($)
     }
 
@@ -288,7 +307,7 @@ export const register: Register = on => {
     if (e.element === 'watch') {
       canWatch = false
       isWatched = true
-      $.ui.log('aurora-borealis: ' + e.reason)
+      $.ui.log('aurora-borealis: ' + e.reason, { to: 'debug' })
       stir($)
     }
 
@@ -302,7 +321,7 @@ export const register: Register = on => {
     }
     const { Box, Client } = $.ui.resolve(e)
 
-    return <Box width={0} height={0}><Client key="watch" module="./watch.tsx" props={seed} width={0} height={0} /></Box>
+    return <Box width={0} height={0}><Client key="watch" module="./watch.tsx" props={start} width={0} height={0} /></Box>
   })
 
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
